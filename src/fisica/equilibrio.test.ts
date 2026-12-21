@@ -54,7 +54,7 @@ test('quase suspensa termina com postura definida', () => {
 
 test('malha 48 e 128 dão o mesmo ângulo', () => {
   const f = forma(100, 20, 14, { pico: 0.4, nariz: 0.6, cauda: 0.9 })
-  const garateia = (posicao: V3): Peca => ({ tipo: 'pendurado', massa: 1.5, volume: 190, posicao })
+  const garateia = (posicao: V3): Peca => ({ tipo: 'pendurado', modelo: 'garateia', massa: 1.5, volume: 190, posicao })
   const pecas = [livre(2, [65, 0, -4]), garateia([45, 0, -10]), garateia([97, 0, 0])]
   const grossa = definida(boiar(f, 0.00045, pecas).postura)
   const fina = definida(boiar(f, 0.00045, pecas, 128).postura)
@@ -97,7 +97,7 @@ test('peso só um pouco de lado: a isca deita com ele para baixo', () => {
 
 test('isca redonda com peso no eixo: inclinação definida, rolagem livre', () => {
   const malha = gerarMalha(forma(100, 20, 20))
-  const pecas: Peca[] = [livre(4, [65, 0, 0]), { tipo: 'pendurado', massa: 1.2, volume: 153, posicao: [100, 0, 0] }]
+  const pecas: Peca[] = [livre(4, [65, 0, 0]), { tipo: 'pendurado', modelo: 'garateia', massa: 1.2, volume: 153, posicao: [100, 0, 0] }]
   const p = definida(repousoBoiando(malha, somar(volumeTotal(malha), { tipo: 'medido', massa: 8 }, pecas), AGUA))
   perto(p.inclinacao, 9.35, 0.3)
   expect(p.rolagem).toBeNull()
@@ -105,7 +105,7 @@ test('isca redonda com peso no eixo: inclinação definida, rolagem livre', () =
 
 test('isca redonda extrema, quase livre para girar, também termina', () => {
   const malha = gerarMalha(forma(158.647, 37.691, 37.691, { pico: 0.95, nariz: 2, cauda: 2 }))
-  const pecas: Peca[] = [livre(0.05914, [134.26, 0.0584, 2.8435]), { tipo: 'pendurado', massa: 2.0098, volume: 375.44, posicao: [158.647, 0, 0] }]
+  const pecas: Peca[] = [livre(0.05914, [134.26, 0.0584, 2.8435]), { tipo: 'pendurado', modelo: 'garateia', massa: 2.0098, volume: 375.44, posicao: [158.647, 0, 0] }]
   const c = somar(volumeTotal(malha), { tipo: 'estimado', densidade: 0.0008153, preenchimento: 0.61 }, pecas)
   definida(repousoBoiando(malha, c, 0.001025))
 })

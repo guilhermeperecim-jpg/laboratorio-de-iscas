@@ -29,7 +29,7 @@ test('medido usa o valor da balança, sem descontar a cavidade', () => {
 })
 
 test('pendurado soma volume; interno não', () => {
-  const c = somar(corpo, macico, [interno(5, [50, 0, 0]), { tipo: 'pendurado', massa: 1.5, volume: 190, posicao: [90, 0, -3] }])
+  const c = somar(corpo, macico, [interno(5, [50, 0, 0]), { tipo: 'pendurado', modelo: 'garateia', massa: 1.5, volume: 190, posicao: [90, 0, -3] }])
   expect(c.volumePecas).toBe(190)
   expect(c.centroPecas).toEqual([90, 0, -3])
 })

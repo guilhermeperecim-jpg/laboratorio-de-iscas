@@ -1,4 +1,4 @@
-import { repousoBoiando, repousoSubmerso, type Postura } from './fisica/equilibrio.ts'
+import { centroDeslocado, repousoBoiando, repousoSubmerso, type Postura } from './fisica/equilibrio.ts'
 import { somar, type Peca, type PesoCorpo } from './fisica/massa.ts'
 import { volumeTotal } from './fisica/volume.ts'
 import { dentroDoCorpo, gerarMalha, type FormaCorpo, type V3 } from './forma/malha.ts'
@@ -19,6 +19,9 @@ export type Resultado =
       massa: number
       /** Em g. Positivo: pode ganhar peso. Negativo: sobra peso. */
       faltaParaSuspensa: number
+      centroMassa: V3
+      /** Centro do corpo inteiro com as peças, mesmo que parte fique fora da água. */
+      centroVolume: V3
       postura: Extract<Postura, { tipo: 'definida' | 'indefinida' }>
     }
   | { estado: 'erro'; motivo: Motivo; peca?: number }
@@ -89,5 +92,5 @@ export function simular(isca: Isca, detalhe = 48): Resultado {
 
   const postura = estado === 'boia' ? repousoBoiando(malha, conjunto, agua) : repousoSubmerso(corpo, conjunto)
   if (postura.tipo === 'nao-convergiu') return { estado: 'erro', motivo: 'nao-convergiu' }
-  return { estado, massa: conjunto.massa, faltaParaSuspensa, postura }
+  return { estado, massa: conjunto.massa, faltaParaSuspensa, centroMassa: conjunto.centroMassa, centroVolume: centroDeslocado(corpo, conjunto), postura }
 }

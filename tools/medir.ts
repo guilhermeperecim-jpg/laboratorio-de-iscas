@@ -6,7 +6,7 @@ const VEZES = 300
 const META_MS = 16
 
 // A redonda é a mais lenta: quase nada segura a rolagem.
-const redonda: Isca = { ...EXEMPLOS.boia, forma: { ...EXEMPLOS.boia.forma, largura: 20, ventre: 0.5 } }
+const redonda: Isca = { ...EXEMPLOS.boia, forma: { ...EXEMPLOS.boia.forma, largura: EXEMPLOS.boia.forma.altura, ventre: 0.5 } }
 
 for (const [nome, isca] of Object.entries({ ...EXEMPLOS, redonda })) {
   const rodar = (i: number) => {

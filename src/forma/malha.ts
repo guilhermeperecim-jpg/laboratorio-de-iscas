@@ -21,13 +21,14 @@ export interface FormaCorpo {
 }
 
 /** Tamanho da seção em `u` (0 no nariz, 1 na cauda), relativo ao ponto mais alto. */
-function raioRelativo(f: FormaCorpo, u: number): number {
+export function raioRelativo(f: FormaCorpo, u: number): number {
   const naFrente = u < f.pico
   const s = naFrente ? u / f.pico : (1 - u) / (1 - f.pico)
   return (1 - (1 - s) ** 2) ** (naFrente ? f.nariz : f.cauda)
 }
 
-const alturaDoLado = (f: FormaCorpo, z: number) => f.altura * (z > 0 ? 1 - f.ventre : f.ventre)
+/** Do eixo até o dorso (z > 0) ou até o ventre, no ponto mais alto. */
+export const alturaDoLado = (f: FormaCorpo, z: number) => f.altura * (z > 0 ? 1 - f.ventre : f.ventre)
 
 export function gerarMalha(f: FormaCorpo, aneis = 48, lados = 48): Malha {
   const posicoes = [0, 0, 0]

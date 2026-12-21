@@ -2,9 +2,12 @@
 
 Projete uma isca artificial e descubra, antes de imprimir, se ela **boia, afunda ou fica suspensa**, e em que ângulo para na água.
 
-> **Em construção.** A etapa 1 (física e forma) está pronta. Ainda não há tela, e o cálculo ainda não foi comparado com uma isca de verdade.
+> **Em construção.** A física e a tela estão prontas. Ainda não dá para salvar nem exportar para impressão, e o cálculo ainda não foi comparado com uma isca de verdade.
 
 ## O que já funciona
+- Isca em 3D na água, que balança e assenta na posição calculada. Dá para girar e ver os chumbos por dentro.
+- Corte lateral em que se puxam o contorno e as peças, com mouse, toque ou teclado.
+- Três iscas de exemplo, três pinturas, desfazer e refazer, português e inglês, computador e celular.
 - Corpo da isca a partir de poucas medidas, virando uma malha 3D fechada.
 - Chumbos internos, garateias, argolas e pesos livres.
 - Água doce e salgada.
@@ -23,13 +26,33 @@ Precisa de Node 26.
 
 ```powershell
 npm install
-npm test
-npm run check
-npm run medir
+npm run dev
 ```
 
+| Comando | Para quê |
+|---|---|
+| `npm run dev` | Abre a tela em `http://localhost:5188` |
+| `npm test` | Testes da física, da forma e do movimento |
+| `npm run e2e` | Testes da tela, no Edge já instalado |
+| `npm run check` | Confere os tipos |
+| `npm run medir` | Mede a precisão e o tempo do cálculo |
+| `npm run medir:tela` | Mede a fluidez; antes, rode `npm run build` e `npm run preview` |
+
+## Fluidez medida
+Arrastando o comprimento por 10 segundos, em 1366 × 768, num notebook com placa de vídeo integrada (Intel UHD):
+
+| | Mediana | 95% até | Meta |
+|---|---|---|---|
+| Trabalho da tela por mexida | 2,5 ms | 4,0 ms | 8 ms |
+| Tempo entre quadros | 16,7 ms | 16,8 ms | 17 ms |
+| Da mexida ao resultado | 14,2 ms | 27,1 ms | 50 ms |
+
+A física roda num Web Worker, e as cores e escamas são calculadas na placa de vídeo.
+
+## Código
 Exemplo de uso em [`src/exemplos.ts`](src/exemplos.ts); a função principal é `simular`, em [`src/simular.ts`](src/simular.ts).
 
 ## Documentos
 - [Desenho do projeto](docs/desenho.md)
 - [Plano da etapa 1](docs/plano-etapa-1.md)
+- [Plano da etapa 2](docs/plano-etapa-2.md)

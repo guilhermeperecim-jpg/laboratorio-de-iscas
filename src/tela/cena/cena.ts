@@ -1,0 +1,393 @@
+import * as T from 'three'
+import { alturaDoLado, raioRelativo } from '../../forma/malha.ts'
+import type { Peca } from '../../fisica/massa.ts'
+import type { Resultado } from '../../simular.ts'
+import type { Projeto } from '../estado.ts'
+import { parado, passoCorpo, passoGarateia, passoMola, type Alvo, type Corpo3D, type Mola } from '../movimento.ts'
+import { criarCasco, geometriaArgola, geometriaGarateia, geometriaPitao } from './modelo.ts'
+import { orientar } from './orientacao.ts'
+import { agua, criarFundo, criarPele, criarReflexo, criarTraco, molhar } from './pintura.ts'
+
+const Y = new T.Vector3(0, 1, 0)
+const GIRO_INICIAL = -0.42
+/** Onde fica o centro da isca na largura da tela: à direita do texto. */
+const MEIO = 0.64
+/** Onde o olho fica: fração do comprimento, e altura dentro da seção. */
+const OLHO = { u: 0.115, z: 0.32 }
+
+interface Presa { pitao: T.Mesh; pendente: T.Group; malha: T.Mesh; x: Mola; z: Mola; antes: T.Vector3 | null; atras: number }
+
+export class Cena {
+  private gl: T.WebGLRenderer
+  private cena = new T.Scene()
+  private camera = new T.OrthographicCamera(-1, 1, 1, -1, -600, 600)
+  /** Gira com o arraste; dentro dele a vertical é sempre a da água. */
+  private mesa = new T.Group()
+  private corpo = new T.Group()
+  private casco = criarCasco()
+  private pele = criarPele()
+  private fundo = criarFundo()
+  private reflexo: T.WebGLRenderTarget
+  private aco = molhar(new T.MeshStandardMaterial({ color: 0x9aa5aa, roughness: 0.24, metalness: 0.95 }))
+  private chumbo = molhar(new T.MeshStandardMaterial({ color: 0x9aa7b2, roughness: 0.5, metalness: 0.6 }))
+  private formas = {
+    garateia: geometriaGarateia(), argola: geometriaArgola(), pitao: geometriaPitao(), esfera: new T.SphereGeometry(1, 32, 24),
+  }
+  private olhos: T.Group[] = []
+  private presas: Presa[] = []
+  private pesos: T.Mesh[] = []
+  private arco = new T.Mesh(new T.BufferGeometry(), criarTraco())
+  private rotulo = document.createElement('span')
+
+  private projeto: Projeto | null = null
+  private resultado: Extract<Resultado, { postura: unknown }> | null = null
+  private estado: Corpo3D = { cima: [0, 0, 1], velCima: [0, 0, 0], nivel: { x: -70, v: 0 } }
+  private linha: Mola = { x: 0.38, v: 0 }
+  private escala: Mola = { x: 0, v: 0 }
+  private dentro: Mola = { x: 0, v: 0 }
+  private querDentro = 0
+  private giro = { angulo: GIRO_INICIAL, v: 0, dedo: null as number | null, quando: 0 }
+  /** Quanto falta para o nariz apontar para a esquerda, em radianos. */
+  private torto = 0
+  private quadro = 0
+  private antes = 0
+  private calmo = matchMedia('(prefers-reduced-motion: reduce)')
+  private aoMudarTamanho = new ResizeObserver(() => this.medir())
+  private lado = { w: 1, h: 1, celular: false, meio: MEIO }
+  private caixa: HTMLElement
+
+  constructor(caixa: HTMLElement) {
+    this.caixa = caixa
+    this.gl = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
+    this.gl.toneMapping = T.NeutralToneMapping
+    this.gl.toneMappingExposure = 1.05
+    this.reflexo = criarReflexo(this.gl)
+    this.cena.environment = this.reflexo.texture
+    const sol = new T.DirectionalLight(0xfff6e6, 2.2)
+    sol.position.set(-70, 130, 90)
+    this.cena.add(sol, new T.HemisphereLight(0xeaf5ff, 0xa9743a, 0.9), this.fundo.malha, this.mesa)
+    this.mesa.add(this.corpo, this.arco)
+    this.arco.frustumCulled = false
+    const casco = new T.Mesh(this.casco.geometria, this.pele.material)
+    casco.frustumCulled = false
+    casco.renderOrder = 2
+    this.corpo.add(casco)
+    this.criarOlhos()
+
+    const tela = this.gl.domElement
+    this.rotulo.className = 'rotulo-angulo'
+    this.rotulo.setAttribute('aria-hidden', 'true')
+    caixa.append(tela, this.rotulo)
+    tela.addEventListener('pointerdown', this.pegar)
+    tela.addEventListener('pointermove', this.arrastar)
+    for (const fim of ['pointerup', 'pointercancel'] as const) tela.addEventListener(fim, this.soltar)
+    tela.addEventListener('webglcontextrestored', this.refazerReflexo)
+    this.aoMudarTamanho.observe(caixa)
+    this.medir()
+  }
+
+  mostrar(p: Projeto) {
+    if (p === this.projeto) return
+    const forma = p.isca.forma
+    if (forma !== this.projeto?.isca.forma) this.casco.moldar(forma)
+    this.pele.pintar(p.pintura, forma)
+    this.projeto = p
+    this.porOlhos()
+    this.porPecas(p.isca.pecas)
+    this.acordar()
+  }
+
+  assentar(r: Resultado) {
+    // Com erro não há posição nova: a isca fica onde estava.
+    if (r.estado === 'erro') return
+    this.resultado = r
+    this.acordar()
+  }
+
+  porDentro(sim: boolean) {
+    this.querDentro = sim ? 1 : 0
+    this.acordar()
+  }
+
+  girar(radianos: number) {
+    this.giro.v += radianos * 4
+    this.acordar()
+  }
+
+  fechar() {
+    cancelAnimationFrame(this.quadro)
+    this.quadro = -1
+    this.aoMudarTamanho.disconnect()
+    this.cena.traverse((o) => {
+      if (o instanceof T.Mesh) { o.geometry.dispose(); (o.material as T.Material).dispose() }
+    })
+    Object.values(this.formas).forEach((g) => g.dispose())
+    this.reflexo.dispose()
+    this.gl.dispose()
+    this.gl.domElement.remove()
+    this.rotulo.remove()
+  }
+
+  private medir() {
+    const w = this.caixa.clientWidth, h = this.caixa.clientHeight
+    if (!w || !h) return
+    // A mesma medida do estilo.css: `w` não conta a barra de rolagem.
+    const celular = matchMedia('(max-width: 759px)').matches
+    this.lado = { w, h, celular, meio: celular ? 0.5 : w < 1000 ? 0.7 : MEIO }
+    this.gl.setPixelRatio(Math.min(devicePixelRatio, 2))
+    this.gl.setSize(w, h)
+    this.escala.x = 0
+    if (this.quadro !== -1) this.pintarQuadro(0)
+    this.acordar()
+  }
+
+  private criarOlhos() {
+    const material = (cor: number, roughness = 0.12) => molhar(new T.MeshPhysicalMaterial({ color: cor, roughness, clearcoat: 1, clearcoatRoughness: 0.04 }))
+    const [borda, iris, pupila] = [material(0x1c2422, 0.5), material(0xf0c838), material(0x080a0a)]
+    const aro = new T.TorusGeometry(1, 0.13, 10, 36)
+    for (const lado of [1, -1]) {
+      const olho = new T.Group()
+      const disco = new T.Mesh(this.formas.esfera, iris)
+      disco.scale.set(1, 1, 0.45)
+      const centro = new T.Mesh(this.formas.esfera, pupila)
+      centro.scale.set(0.52, 0.52, 0.36)
+      centro.position.z = 0.17
+      olho.add(new T.Mesh(aro, borda), disco, centro)
+      olho.userData.lado = lado
+      this.olhos.push(olho)
+      this.corpo.add(olho)
+    }
+  }
+
+  private porOlhos() {
+    const f = this.projeto!.isca.forma
+    const r = raioRelativo(f, OLHO.u)
+    const meia = f.largura / 2, dorso = alturaDoLado(f, 1)
+    const c = Math.sqrt(1 - OLHO.z ** 2)
+    const tamanho = Math.min(3.2, r * dorso * 0.34, r * f.altura * 0.2, f.comprimento * 0.05)
+    const subida = (raioRelativo(f, OLHO.u + 0.01) - raioRelativo(f, OLHO.u - 0.01)) / (0.02 * f.comprimento)
+    for (const olho of this.olhos) {
+      const lado = olho.userData.lado as number
+      olho.position.set(OLHO.u * f.comprimento, lado * meia * r * c, dorso * r * OLHO.z)
+      olho.scale.setScalar(tamanho)
+      const fora = new T.Vector3(-subida, (lado * c) / meia, OLHO.z / dorso).normalize()
+      olho.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), fora)
+    }
+  }
+
+  private porPecas(pecas: Peca[]) {
+    const f = this.projeto!.isca.forma
+    const internos = pecas.filter((p) => p.tipo === 'interno')
+    while (this.pesos.length < internos.length) {
+      const m = new T.Mesh(this.formas.esfera, this.chumbo)
+      this.pesos.push(m)
+      this.corpo.add(m)
+    }
+    this.pesos.forEach((m, i) => {
+      const p = internos[i]
+      m.visible = !!p
+      if (p) { m.position.set(...p.posicao); m.scale.setScalar(p.diametro / 2) }
+    })
+
+    const presas = pecas.filter((p) => p.tipo === 'pendurado')
+    while (this.presas.length < presas.length) {
+      const pitao = new T.Mesh(this.formas.pitao, this.aco)
+      const pendente = new T.Group()
+      const malha = new T.Mesh(this.formas.garateia, this.aco)
+      pendente.add(malha)
+      this.corpo.add(pitao)
+      this.mesa.add(pendente)
+      this.presas.push({ pitao, pendente, malha, x: { x: 0, v: 0 }, z: { x: 0, v: 0 }, antes: null, atras: 1 })
+    }
+    this.presas.forEach((presa, i) => {
+      const p = presas[i]
+      presa.pitao.visible = presa.pendente.visible = !!p
+      if (!p) { presa.antes = null; return }
+      const [x, , z] = p.posicao
+      const naPonta = x < 0.03 * f.comprimento || x > 0.97 * f.comprimento
+      presa.pitao.position.set(...p.posicao)
+      presa.pitao.quaternion.setFromUnitVectors(Y, naPonta ? new T.Vector3(x < f.comprimento / 2 ? -1 : 1, 0, 0) : new T.Vector3(0, 0, Math.sign(z)))
+      presa.malha.geometry = this.formas[p.modelo]
+      const tamanho = Math.cbrt(p.massa / (p.modelo === 'argola' ? 0.15 : 1.2))
+      presa.malha.scale.setScalar(tamanho)
+      presa.malha.rotation.y = p.modelo === 'argola' ? 0.9 : 0
+      presa.atras = 0.8 * tamanho
+    })
+  }
+
+  /** O reflexo é desenhado uma vez só e se perde junto com a placa de vídeo. */
+  private refazerReflexo = () => {
+    this.reflexo.dispose()
+    this.reflexo = criarReflexo(this.gl)
+    this.cena.environment = this.reflexo.texture
+    this.acordar()
+  }
+
+  private pegar = (e: PointerEvent) => {
+    if (e.button !== 0 || this.giro.dedo !== null) return
+    this.gl.domElement.setPointerCapture(e.pointerId)
+    this.giro = { ...this.giro, dedo: e.clientX, quando: e.timeStamp, v: 0 }
+  }
+
+  private arrastar = (e: PointerEvent) => {
+    if (this.giro.dedo === null || !this.gl.domElement.hasPointerCapture(e.pointerId)) return
+    const passo = (e.clientX - this.giro.dedo) * 0.009
+    const dt = Math.max(1, e.timeStamp - this.giro.quando) / 1000
+    this.giro = { angulo: this.giro.angulo + passo, v: 0.6 * this.giro.v + (0.4 * passo) / dt, dedo: e.clientX, quando: e.timeStamp }
+    this.acordar()
+  }
+
+  private soltar = (e: PointerEvent) => {
+    if (!this.gl.domElement.hasPointerCapture(e.pointerId)) return
+    // Parou antes de soltar: não sai girando sozinha.
+    if (e.timeStamp - this.giro.quando > 80 || this.calmo.matches) this.giro.v = 0
+    this.giro.dedo = null
+    this.acordar()
+  }
+
+  private acordar = () => {
+    if (this.quadro !== 0) return
+    this.caixa.dataset.movimento = 'sim'
+    this.antes = 0
+    this.quadro = requestAnimationFrame(this.andar)
+  }
+
+  private andar = (agora: number) => {
+    const dt = this.antes ? (agora - this.antes) / 1000 : 1 / 60
+    this.antes = agora
+    if (this.pintarQuadro(dt)) {
+      this.quadro = requestAnimationFrame(this.andar)
+    } else {
+      this.quadro = 0
+      this.caixa.dataset.movimento = 'nao'
+    }
+  }
+
+  /** Avança `dt` segundos, desenha e diz se ainda há o que mover. */
+  private pintarQuadro(dt: number): boolean {
+    if (!this.projeto) return false
+    const { w, h, celular, meio } = this.lado
+    const f = this.projeto.isca.forma
+    const r = this.resultado
+    const calmo = this.calmo.matches
+    const fundo = r !== null && r.estado !== 'boia'
+
+    const linha = fundo ? (celular ? 0.27 : 0.17) : celular ? 0.42 : 0.38
+    this.linha = calmo ? { x: linha, v: 0 } : passoMola(this.linha, linha, dt, 0.8, 0.95)
+    // Embaixo ficam os botões, ou o texto no celular.
+    const livre = h * (1 - linha) - (celular ? 96 : 54)
+    const inclinada = r?.postura.tipo === 'definida' && r.postura.inclinacao ? Math.abs(Math.sin((r.postura.inclinacao * Math.PI) / 180)) : 0
+    const metade = (f.comprimento * inclinada + f.altura * Math.sqrt(1 - inclinada ** 2)) / 2
+    // Fundura do centro da isca que boia, em mm.
+    const centro = r?.estado === 'boia' && r.postura.tipo === 'definida' ? r.postura.nivel! - r.postura.cima[0] * (f.comprimento / 2) : 0
+    const px = Math.min(
+      w / (celular ? 118 : 200), (w * (celular ? 0.8 : 0.52)) / f.comprimento,
+      ...(fundo ? [(livre * 0.92) / (2 * metade + 24)] : [livre / (centro + metade + 22), (h * linha - (celular ? 84 : 44)) / Math.max(1, metade - centro + 4)]),
+    )
+    this.escala = calmo || !this.escala.x ? { x: px, v: 0 } : passoMola(this.escala, px, dt, 1, 0.95)
+    const e = this.escala.x
+    const c = this.camera
+    c.left = (-w * meio) / e
+    c.right = (w * (1 - meio)) / e
+    c.top = (h * this.linha.x) / e
+    c.bottom = (-h * (1 - this.linha.x)) / e
+    c.updateProjectionMatrix()
+    this.fundo.janela.set(c.left, c.bottom, c.right, c.top)
+    agua.uPixel.value = 1 / e
+
+    // Sem resultado ainda, espera acima da água.
+    let alvo: Alvo = { cima: this.estado.cima, nivel: this.estado.nivel.x }
+    if (r) {
+      const cima = r.postura.tipo === 'definida' ? r.postura.cima : this.estado.cima
+      const nivel = r.estado === 'boia' ? centro : (livre / px) * (r.estado === 'afunda' ? 0.48 : 0.4)
+      alvo = { cima, nivel }
+      this.estado = calmo ? { cima, velCima: [0, 0, 0], nivel: { x: nivel, v: 0 } } : passoCorpo(this.estado, alvo, dt)
+    }
+    this.posicionar(calmo ? 1 : 1 - Math.exp(-4 * dt))
+
+    if (this.giro.dedo === null) {
+      this.giro.angulo += (this.giro.v * (1 - Math.exp(-3 * dt))) / 3
+      this.giro.v *= Math.exp(-3 * dt)
+    } else if (dt > 0) this.giro.v *= Math.exp(-6 * dt)
+    this.mesa.rotation.y = this.giro.angulo
+
+    this.dentro = calmo ? { x: this.querDentro, v: 0 } : passoMola(this.dentro, this.querDentro, dt, 1.6, 0.95)
+    this.pele.porDentro(Math.max(0, Math.min(1, this.dentro.x)))
+
+    const balanco = this.pendurar(dt, calmo)
+    const agito = Math.min(1, Math.abs(this.estado.nivel.v) / 60 + Math.hypot(...this.estado.velCima) / 5)
+    agua.uOnda.value = calmo ? 0 : Math.min(1, agua.uOnda.value * Math.exp(-dt / 1.6) + agito * dt * 5)
+    agua.uTempo.value += Math.min(dt, 0.1)
+    this.desenharArco(e)
+    this.gl.render(this.cena, c)
+
+    return this.giro.dedo !== null || Math.abs(this.giro.v) > 0.01 || balanco || agua.uOnda.value > 0.01 ||
+      !parado(this.estado, alvo) || this.torto > 0.002 ||
+      Math.abs(this.linha.x - linha) > 2e-4 || Math.abs(this.escala.x - px) > 1e-3 * px || Math.abs(this.dentro.x - this.querDentro) > 0.002
+  }
+
+  private posicionar(quanto: number) {
+    this.torto = orientar(this.corpo.quaternion, this.estado.cima, quanto)
+    const centro = new T.Vector3(this.projeto!.isca.forma.comprimento / 2, 0, 0).applyQuaternion(this.corpo.quaternion)
+    this.corpo.position.set(-centro.x, -centro.y - this.estado.nivel.x, -centro.z)
+    this.corpo.updateMatrix()
+  }
+
+  /** Prende cada peça no pitão; ela pende para baixo e atrasa com o movimento. */
+  private pendurar(dt: number, calmo: boolean): boolean {
+    let mexendo = false
+    for (const p of this.presas) {
+      if (!p.pendente.visible) continue
+      const laco = new T.Vector3(0, 2.3, 0).applyQuaternion(p.pitao.quaternion).add(p.pitao.position).applyMatrix4(this.corpo.matrix)
+      if (dt > 0 && p.antes && !calmo) {
+        const v = laco.clone().sub(p.antes).divideScalar(dt)
+        p.x = passoGarateia(p.x, v.x, dt)
+        p.z = passoGarateia(p.z, v.z - this.giro.v * laco.x, dt)
+      } else if (calmo) { p.x = { x: 0, v: 0 }; p.z = { x: 0, v: 0 } }
+      p.antes = laco
+      p.pendente.position.copy(laco)
+      p.pendente.position.y += p.atras
+      p.pendente.rotation.set(-p.z.x, 0, p.x.x)
+      mexendo ||= Math.abs(p.x.x) + Math.abs(p.z.x) > 0.002 || Math.abs(p.x.v) + Math.abs(p.z.v) > 0.01
+    }
+    return mexendo
+  }
+
+  /** Arco entre o horizonte e o eixo da isca, do lado do nariz, com o número em graus. */
+  private desenharArco(e: number) {
+    const f = this.projeto!.isca.forma
+    const nariz = new T.Vector3(-1, 0, 0).applyQuaternion(this.corpo.quaternion)
+    const angulo = Math.asin(Math.max(-1, Math.min(1, nariz.y)))
+    const graus = (angulo * 180) / Math.PI
+    const mostra = this.resultado?.postura.tipo === 'definida' && Math.abs(graus) >= 1.5
+    this.arco.visible = mostra
+    this.rotulo.hidden = !mostra
+    if (!mostra) return
+    const raio = f.comprimento * 0.5 + 9
+    const meia = 0.7 / e
+    const partes = 28
+    const pontos: number[] = []
+    const faixa = (x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, x4: number, y4: number) =>
+      pontos.push(x1, y1, 0, x2, y2, 0, x3, y3, 0, x2, y2, 0, x4, y4, 0, x3, y3, 0)
+    for (let i = 0; i < partes; i++) {
+      const [a, b] = [i, i + 1].map((k) => (angulo * k) / partes)
+      const p = (t: number, r: number): [number, number] => [-r * Math.cos(t), r * Math.sin(t)]
+      faixa(...p(a, raio - meia), ...p(a, raio + meia), ...p(b, raio - meia), ...p(b, raio + meia))
+    }
+    faixa(-raio - 4, -meia, -raio - 4, meia, -raio + 7, -meia, -raio + 7, meia)
+    let posicao = this.arco.geometry.getAttribute('position') as T.BufferAttribute | undefined
+    if (!posicao) this.arco.geometry.setAttribute('position', (posicao = new T.BufferAttribute(new Float32Array(pontos.length), 3)))
+    posicao.set(pontos)
+    posicao.needsUpdate = true
+    this.arco.position.y = -this.estado.nivel.x
+
+    // O afastamento é em pixels de tela, para o número não encostar na linha quando a isca vira.
+    const p = new T.Vector2(-Math.cos(angulo / 2) * Math.cos(this.giro.angulo), Math.sin(angulo / 2))
+    p.multiplyScalar(raio + 19 / (e * Math.max(0.2, p.length())))
+    p.y -= this.estado.nivel.x
+    const { w, h, meio } = this.lado
+    this.rotulo.textContent = `${Math.round(Math.abs(graus))}°`
+    this.rotulo.dataset.dentro = String(p.y < 0)
+    this.rotulo.style.transform = `translate(${w * meio + p.x * e}px, ${h * this.linha.x - p.y * e}px) translate(-50%, -50%)`
+  }
+}

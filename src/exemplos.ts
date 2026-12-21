@@ -1,28 +1,26 @@
-import type { Pendurado, PesoInterno } from './fisica/massa.ts'
-import type { FormaCorpo, V3 } from './forma/malha.ts'
+import type { FormaCorpo } from './forma/malha.ts'
+import { argola, chumbo, garateia } from './pecas.ts'
 import type { Isca } from './simular.ts'
 
-const FORMA: FormaCorpo = { comprimento: 90, altura: 20, largura: 14, pico: 0.4, nariz: 0.6, cauda: 0.8, ventre: 0.55 }
-
-/** Esfera de chumbo (11,34 g/cm³), com o diâmetro que essa massa pede. */
-const chumbo = (massa: number, posicao: V3): PesoInterno => ({
-  tipo: 'interno',
-  massa,
-  diametro: Math.cbrt((6 * massa) / (Math.PI * 0.01134)),
-  posicao,
-})
-/** Garateia com argola, de aço (7,85 g/cm³). */
-const garateia = (posicao: V3): Pendurado => ({ tipo: 'pendurado', massa: 1.2, volume: 1.2 / 0.00785, posicao })
-
-const isca = (massaChumbo: number): Isca => ({
-  forma: FORMA,
-  corpo: { tipo: 'estimado', densidade: 1.24, preenchimento: 0.45 },
-  pecas: [chumbo(massaChumbo, [30, 0, -4]), garateia([38, 0, -11]), garateia([90, 0, 0])],
-  agua: 'doce',
-})
+/** Isca com chumbo em `lugar` (0 no nariz, 1 na cauda), duas garateias e argola no nariz. */
+function isca(forma: FormaCorpo, massaChumbo: number, lugar: number, massaGarateia: number): Isca {
+  const { comprimento, altura, ventre } = forma
+  const pico = forma.pico * comprimento
+  return {
+    forma,
+    corpo: { tipo: 'estimado', densidade: 1.24, preenchimento: 0.45 },
+    pecas: [
+      chumbo(massaChumbo, [lugar * comprimento, 0, -0.4 * altura * ventre]),
+      garateia(massaGarateia, [pico, 0, -altura * ventre]),
+      garateia(massaGarateia, [comprimento, 0, 0]),
+      argola(0.15, [0, 0, 0]),
+    ],
+    agua: 'doce',
+  }
+}
 
 export const EXEMPLOS: { boia: Isca; suspensa: Isca; afunda: Isca } = {
-  boia: isca(1),
-  suspensa: isca(3.25),
-  afunda: isca(4),
+  boia: isca({ comprimento: 110, altura: 18, largura: 16, pico: 0.45, nariz: 0.6, cauda: 0.7, ventre: 0.5 }, 2.2, 0.55, 1.4),
+  suspensa: isca({ comprimento: 80, altura: 21, largura: 13, pico: 0.36, nariz: 0.65, cauda: 0.95, ventre: 0.55 }, 2.53, 0.29, 1),
+  afunda: isca({ comprimento: 62, altura: 17, largura: 12, pico: 0.42, nariz: 0.7, cauda: 0.9, ventre: 0.52 }, 2.2, 0.27, 1),
 }

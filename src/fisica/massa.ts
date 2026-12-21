@@ -3,7 +3,7 @@ import type { V3 } from '../forma/malha.ts'
 /** Fica numa cavidade fechada do corpo: não desloca água a mais. */
 export interface PesoInterno { tipo: 'interno'; massa: number; diametro: number; posicao: V3 }
 /** Garateia ou argola. `posicao` é o ponto de fixação, por onde ela puxa o corpo. */
-export interface Pendurado { tipo: 'pendurado'; massa: number; volume: number; posicao: V3 }
+export interface Pendurado { tipo: 'pendurado'; modelo: 'garateia' | 'argola'; massa: number; volume: number; posicao: V3 }
 export interface PesoLivre { tipo: 'livre'; massa: number; volume: number; posicao: V3 }
 export type Peca = PesoInterno | Pendurado | PesoLivre
 

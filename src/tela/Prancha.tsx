@@ -1,0 +1,227 @@
+import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type PointerEvent } from 'react'
+import { alturaDoLado, raioRelativo, type FormaCorpo } from '../forma/malha.ts'
+import type { Resultado } from '../simular.ts'
+import { ALCANCE, type Acao, type Estado } from './estado.ts'
+import { nomeDaPeca, numero, type Textos } from './textos.ts'
+
+interface Props { t: Textos; estado: Estado; agir: Dispatch<Acao>; resultado: Resultado | null }
+interface Vista { x: number; y: number; w: number; h: number }
+
+const ALCAS = ['nariz', 'cauda', 'dorso', 'ventre'] as const
+type Alca = (typeof ALCAS)[number]
+type Pego = { alca: Alca } | { peca: number }
+/** `vista` e `forma` do começo do arraste: o desenho não anda enquanto a pessoa puxa, e ir e voltar não acumula erro. */
+interface Arraste { pego: Pego; vista: Vista; forma: FormaCorpo; dx: number; dy: number }
+
+const ALTURA_PX = 270
+/** Distância em pixels da ponta do corpo até a alça do nariz ou da cauda. */
+const FOLGA = 26
+/** Raio em pixels da área de toque. */
+const DEDO = 22
+const prender = (v: number, [min, max]: readonly [number, number]) => Math.max(min, Math.min(max, v))
+const meio = (v: number) => Math.round(v * 2) / 2
+const deitada = (a: Alca) => a === 'nariz' || a === 'cauda'
+/** A alça da barriga fica atrás do ponto mais alto, longe da garateia. */
+const lugarDoVentre = (f: FormaCorpo) => f.pico + (1 - f.pico) * 0.4
+
+function enquadrar(f: FormaCorpo): Vista {
+  const w = f.comprimento * 1.2 + 24
+  const h = Math.max(f.altura + 30, w * 0.36)
+  return { x: (f.comprimento - w) / 2, y: -alturaDoLado(f, 1) - (h - f.altura - 12) / 2, w, h }
+}
+
+function contorno(f: FormaCorpo): string {
+  const us = Array.from({ length: 73 }, (_, i) => (1 - Math.cos((Math.PI * i) / 72)) / 2)
+  const ponto = (u: number, s: 1 | -1) => `${(u * f.comprimento).toFixed(3)} ${(-s * alturaDoLado(f, s) * raioRelativo(f, u)).toFixed(3)}`
+  return `M${[...us.map((u) => ponto(u, 1)), ...us.reverse().map((u) => ponto(u, -1))].join('L')}Z`
+}
+
+export function Prancha({ t, estado, agir, resultado }: Props) {
+  const { isca } = estado.atual
+  const f = isca.forma
+  const svg = useRef<SVGSVGElement>(null)
+  const [tamanho, setTamanho] = useState({ w: 600, h: ALTURA_PX })
+  const [arraste, setArraste] = useState<Arraste | null>(null)
+
+  useLayoutEffect(() => {
+    const o = new ResizeObserver(([e]) => { if (e.contentRect.width) setTamanho({ w: e.contentRect.width, h: e.contentRect.height }) })
+    o.observe(svg.current!)
+    return () => o.disconnect()
+  }, [])
+
+  const vista = arraste?.vista ?? enquadrar(f)
+  /** Quantos mm cabem num pixel: traços e alças ficam do mesmo tamanho em qualquer isca. */
+  const px = Math.max(vista.w / tamanho.w, vista.h / tamanho.h)
+  const pego = arraste && ('alca' in arraste.pego || isca.pecas[arraste.pego.peca]) ? arraste.pego : null
+  // Puxando o nariz, é a cauda que fica parada.
+  const desvio = pego && 'alca' in pego && pego.alca === 'nariz' ? arraste!.forma.comprimento - f.comprimento : 0
+  const caminho = useMemo(() => contorno(f), [f])
+  const ventreU = lugarDoVentre(f)
+  const alcas: Record<Alca, [number, number]> = {
+    nariz: [-FOLGA * px, 0],
+    cauda: [f.comprimento + FOLGA * px, 0],
+    dorso: [f.pico * f.comprimento, -alturaDoLado(f, 1) - 14 * px],
+    ventre: [ventreU * f.comprimento, alturaDoLado(f, -1) * raioRelativo(f, ventreU) + 14 * px],
+  }
+
+  const ponto = (e: PointerEvent) => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse())
+
+  /** As áreas de toque se sobrepõem, então vale o que estiver mais perto do dedo, e não o que está por cima. */
+  function pegar(e: PointerEvent) {
+    if (e.button !== 0 || arraste) return
+    const p = ponto(e)
+    const opcoes: { pego: Pego; x: number; y: number }[] = [
+      ...isca.pecas.map(({ posicao: [x, , z] }, peca) => ({ pego: { peca }, x, y: -z })),
+      ...ALCAS.map((alca) => ({ pego: { alca }, x: alcas[alca][0], y: alcas[alca][1] })),
+    ]
+    const longe = (o: { x: number; y: number }) => Math.hypot(o.x - p.x, o.y - p.y)
+    const { pego, x, y } = opcoes.reduce((a, b) => (longe(b) < longe(a) ? b : a))
+    svg.current!.setPointerCapture(e.pointerId)
+    setArraste({ pego, vista, forma: f, dx: x - p.x, dy: y - p.y })
+    agir({ tipo: 'comecar-gesto' })
+    if ('peca' in pego) agir({ tipo: 'selecionar', indice: pego.peca })
+  }
+
+  function mover(e: PointerEvent) {
+    if (!arraste || !pego || !svg.current!.hasPointerCapture(e.pointerId)) return
+    const p = ponto(e)
+    const [x, y] = [p.x + arraste.dx, p.y + arraste.dy]
+    if ('peca' in pego) agir({ tipo: 'mover-peca', indice: pego.peca, x, z: -y })
+    else if (pego.alca === 'cauda') puxar('cauda', x - FOLGA * px)
+    else if (pego.alca === 'nariz') puxar('nariz', arraste.forma.comprimento - (x + FOLGA * px))
+    else if (pego.alca === 'dorso') puxar('dorso', -y - 14 * px, x / f.comprimento)
+    else puxar('ventre', (y - 14 * px) / raioRelativo(f, ventreU))
+  }
+
+  /** `valor` em mm: o comprimento, ou a altura do lado puxado. */
+  function puxar(alca: Alca, valor: number, pico = f.pico) {
+    if (deitada(alca)) return agir({ tipo: 'forma', mudanca: { comprimento: prender(meio(valor), ALCANCE.comprimento) } })
+    const parado = alturaDoLado(arraste?.forma ?? f, alca === 'dorso' ? -1 : 1)
+    const [baixo, alto] = ALCANCE.altura, [pouco, muito] = ALCANCE.ventre
+    // `ventre` vai de 0,2 a 0,8 nas duas pontas, então o limite serve para qualquer lado.
+    const lado = prender(valor, [Math.max(baixo - parado, (parado * pouco) / muito), Math.min(alto - parado, (parado * muito) / pouco)])
+    const altura = lado + parado
+    agir({ tipo: 'forma', mudanca: { altura, ventre: (alca === 'ventre' ? lado : parado) / altura, pico: prender(pico, ALCANCE.pico) } })
+  }
+
+  function terminar() {
+    if (!arraste) return
+    setArraste(null)
+    agir({ tipo: 'terminar-gesto' })
+  }
+
+  /** Segurar a seta é um gesto só. */
+  function comecarTecla(e: KeyboardEvent) { if (!e.repeat) agir({ tipo: 'comecar-gesto' }) }
+  function soltarTecla() { if (!arraste) agir({ tipo: 'terminar-gesto' }) }
+
+  function teclaNaPeca(e: KeyboardEvent, i: number) {
+    if (arraste) return
+    const passo = e.shiftKey ? 5 : 1
+    const setas: Record<string, [number, number]> = { ArrowLeft: [-passo, 0], ArrowRight: [passo, 0], ArrowUp: [0, passo], ArrowDown: [0, -passo] }
+    const p = isca.pecas[i]
+    const [x, , z] = p.posicao
+    if (e.key in setas) {
+      // A argola só tem dois lugares: o dorso e a barriga.
+      const subir = setas[e.key][1]
+      const altura = subir && p.tipo === 'pendurado' ? subir : z + subir
+      comecarTecla(e)
+      agir({ tipo: 'selecionar', indice: i })
+      agir({ tipo: 'mover-peca', indice: i, x: x + setas[e.key][0], z: altura })
+    } else if (e.key === 'Delete' || e.key === 'Backspace') agir({ tipo: 'remover', indice: i })
+    else if (e.key === 'Enter' || e.key === ' ') agir({ tipo: 'selecionar', indice: i })
+    else return
+    e.preventDefault()
+  }
+
+  function teclaNaAlca(e: KeyboardEvent, alca: Alca) {
+    if (arraste) return
+    const passo = e.shiftKey ? 5 : 1
+    const cresce = { nariz: 'ArrowLeft', cauda: 'ArrowRight', dorso: 'ArrowUp', ventre: 'ArrowDown' }[alca]
+    const diminui = { nariz: 'ArrowRight', cauda: 'ArrowLeft', dorso: 'ArrowDown', ventre: 'ArrowUp' }[alca]
+    const lado = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    const sinal = e.key === cresce ? 1 : e.key === diminui ? -1 : 0
+    if (sinal || (alca === 'dorso' && lado)) comecarTecla(e)
+    if (sinal) puxar(alca, (deitada(alca) ? f.comprimento : alturaDoLado(f, alca === 'dorso' ? 1 : -1)) + sinal * passo)
+    else if (alca === 'dorso' && lado) puxar('dorso', alturaDoLado(f, 1), f.pico + 0.01 * lado * passo)
+    else return
+    e.preventDefault()
+  }
+
+  const errada = resultado?.estado === 'erro' ? resultado.peca : undefined
+  const centros = resultado && resultado.estado !== 'erro' ? resultado : null
+  const nomes: Record<Alca, string> = { nariz: t.puxarNariz, cauda: t.puxarCauda, dorso: t.puxarDorso, ventre: t.puxarVentre }
+  const base = vista.y + vista.h - 5 * px
+
+  return (
+    <svg
+      id="corte" ref={svg} role="group" aria-label={t.corte} viewBox={`${vista.x} ${vista.y} ${vista.w} ${vista.h}`}
+      onPointerMove={mover} onLostPointerCapture={terminar}
+    >
+      <g transform={`translate(${desvio})`}>
+        <path className="corpo" d={caminho} strokeWidth={2 * px} />
+        <line className="eixo" x2={f.comprimento} strokeWidth={px} strokeDasharray={`${6 * px} ${5 * px}`} />
+
+        <g className="regua" strokeWidth={px}>
+          <line x2={f.comprimento} y1={base} y2={base} />
+          {Array.from({ length: Math.floor(f.comprimento / 10) + 1 }, (_, i) => (
+            <line key={i} x1={i * 10} x2={i * 10} y1={base} y2={base - (i % 5 ? 5 : 11) * px} />
+          ))}
+          <text x={f.comprimento} y={base - 15 * px} fontSize={14 * px} textAnchor="end">{numero(t, f.comprimento)} mm</text>
+        </g>
+
+        {isca.pecas.map((p, i) => (
+          <g
+            key={i} role="button" tabIndex={0} aria-pressed={i === estado.selecionada}
+            aria-label={t.descricao(nomeDaPeca(t, p), numero(t, p.massa, 2), numero(t, p.posicao[0], 0)) + (i === errada ? t.foraDoLugar : '')}
+            className={`peca ${i === estado.selecionada ? 'escolhida' : ''} ${i === errada ? 'errada' : ''}`}
+            transform={`translate(${p.posicao[0]} ${-p.posicao[2]})`}
+            onPointerDown={pegar} onKeyDown={(e) => teclaNaPeca(e, i)} onKeyUp={soltarTecla} onBlur={soltarTecla}
+          >
+            <circle className="toque" r={Math.max(p.tipo === 'interno' ? p.diametro / 2 : 0, DEDO * px)} />
+            {p.tipo === 'interno' && <circle className="bola" r={p.diametro / 2} strokeWidth={2 * px} />}
+            {i === errada && <text className="alerta" y={6 * px} fontSize={17 * px} strokeWidth={3 * px} textAnchor="middle">!</text>}
+            {p.tipo === 'pendurado' && (
+              <g transform={`scale(${Math.cbrt(p.massa / (p.modelo === 'argola' ? 0.15 : 1.2))})`} strokeWidth={2.4 * px}>
+                {p.modelo === 'garateia' && <path className="fio" d="M0 1.2V9.5M0 8.6q-.6 4-3.6 3.2T-4.6 7.6M0 8.6q.6 4 3.6 3.2T4.6 7.6" />}
+                <circle className="aro" r={p.modelo === 'argola' ? 2 : 1.4} />
+              </g>
+            )}
+          </g>
+        ))}
+
+        {centros && (
+          <g className="centros" strokeWidth={3 * px} aria-hidden="true">
+            <path className="massa" d={flecha(centros.centroMassa[0], -centros.centroMassa[2], 1, px)} />
+            <path className="volume" d={flecha(centros.centroVolume[0], -centros.centroVolume[2], -1, px)} />
+          </g>
+        )}
+
+        {ALCAS.map((a) => (
+          <g
+            key={a} className={`alca ${deitada(a) ? 'deitada' : 'em-pe'}`} transform={`translate(${alcas[a]})`}
+            role="slider" tabIndex={0} aria-label={nomes[a]} aria-orientation={deitada(a) ? 'horizontal' : 'vertical'}
+            aria-valuenow={meio(deitada(a) ? f.comprimento : f.altura)}
+            aria-valuemin={ALCANCE[deitada(a) ? 'comprimento' : 'altura'][0]} aria-valuemax={ALCANCE[deitada(a) ? 'comprimento' : 'altura'][1]}
+            onPointerDown={pegar} onKeyDown={(e) => teclaNaAlca(e, a)} onKeyUp={soltarTecla} onBlur={soltarTecla}
+          >
+            <circle className="toque" r={DEDO * px} />
+            <path strokeWidth={2.2} vectorEffect="non-scaling-stroke" transform={`scale(${px}) rotate(${deitada(a) ? 0 : 90})`} d="M-4-5-9 0l5 5M4-5 9 0 4 5" />
+          </g>
+        ))}
+
+        {pego && (
+          <text
+            className="medida-viva" fontSize={15 * px} strokeWidth={4 * px} textAnchor="middle"
+            x={'peca' in pego ? isca.pecas[pego.peca].posicao[0] : alcas[pego.alca][0]}
+            y={('peca' in pego ? -alturaDoLado(f, 1) : alcas[pego.alca][1]) - 14 * px}
+          >
+            {numero(t, 'peca' in pego ? isca.pecas[pego.peca].posicao[0] : deitada(pego.alca) ? f.comprimento : f.altura)} mm
+          </text>
+        )}
+      </g>
+    </svg>
+  )
+}
+
+const flecha = (x: number, y: number, sentido: 1 | -1, px: number) =>
+  `M${x} ${y}v${24 * px * sentido}m${-6 * px} ${-7 * px * sentido}l${6 * px} ${7 * px * sentido} ${6 * px} ${-7 * px * sentido}`

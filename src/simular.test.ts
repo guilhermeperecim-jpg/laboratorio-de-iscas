@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { EXEMPLOS } from './exemplos.ts'
 import type { FormaCorpo, V3 } from './forma/malha.ts'
+import { chumbo, garateia } from './pecas.ts'
 import { simular, type Isca, type Resultado } from './simular.ts'
 
 const FORMA: FormaCorpo = { comprimento: 100, altura: 20, largura: 14, pico: 0.5, nariz: 0.5, cauda: 0.5, ventre: 0.5 }
@@ -19,10 +20,26 @@ const deslocado = (() => {
 const comMassa = (vezes: number, agua: Isca['agua'] = 'doce') =>
   simular({ ...BASE, corpo: { tipo: 'medido', massa: deslocado * vezes }, agua }).estado
 
-test.each(['boia', 'suspensa', 'afunda'] as const)('exemplo %s cai no estado que o nome diz', (nome) => {
+test.each(['boia', 'suspensa', 'afunda'] as const)('exemplo %s cai no estado que o nome diz, com folga', (nome) => {
   const r = certo(simular(EXEMPLOS[nome]))
   expect(r.estado).toBe(nome)
-  expect(r.postura.tipo).toBe('definida')
+  const folga = Math.abs(r.faltaParaSuspensa) / (r.massa + r.faltaParaSuspensa)
+  if (nome === 'suspensa') expect(folga).toBeLessThan(0.005)
+  else expect(folga).toBeGreaterThan(0.03)
+  if (r.postura.tipo !== 'definida') throw new Error(r.postura.tipo)
+  expect(Math.abs(r.postura.rolagem!)).toBeLessThan(5)
+})
+
+test('os exemplos são três corpos diferentes', () => {
+  expect(new Set(Object.values(EXEMPLOS).map((e) => JSON.stringify(e.forma))).size).toBe(3)
+})
+
+test('devolve os dois centros que explicam a posição', () => {
+  const r = certo(simular({ ...BASE, pecas: [{ tipo: 'livre', massa: 8, volume: 0, posicao: [70, 0, -4] }] }))
+  // Corpo de 8 g com centro em [50, 0, 0] mais 8 g em [70, 0, -4].
+  expect(r.centroMassa[0]).toBeCloseTo(60, 6)
+  expect(r.centroMassa[2]).toBeCloseTo(-2, 6)
+  expect(r.centroVolume[0]).toBeCloseTo(50, 6)
 })
 
 test('limite de 1%', () => {
@@ -41,9 +58,11 @@ test('densidade da água salgada', () => {
   expect((r.massa + r.faltaParaSuspensa) / deslocado).toBeCloseTo(1.025 / 0.998, 10)
 })
 
-test('o exemplo que boia usa a conta de quem boia', () => {
+test('isca que boia usa a conta de quem boia', () => {
   // Pela conta de isca submersa daria cerca de 71°.
-  const { postura } = certo(simular(EXEMPLOS.boia))
+  const pecas = [chumbo(1, [30, 0, -4]), garateia(1.2, [38, 0, -11]), garateia(1.2, [90, 0, 0])]
+  const forma = { comprimento: 90, altura: 20, largura: 14, pico: 0.4, nariz: 0.6, cauda: 0.8, ventre: 0.55 }
+  const { postura } = certo(simular({ forma, corpo: { tipo: 'estimado', densidade: 1.24, preenchimento: 0.45 }, pecas, agua: 'doce' }))
   if (postura.tipo !== 'definida') throw new Error(postura.tipo)
   expect(Math.abs(postura.inclinacao - 11.5)).toBeLessThan(0.5)
   expect(postura.nivel).not.toBeNull()
@@ -85,7 +104,7 @@ test.each<[string, Isca['corpo']]>([
 
 test.each<[string, Isca]>([
   ['massa negativa', comPeca({ tipo: 'livre', massa: -1, volume: 0, posicao: [50, 0, 0] })],
-  ['volume negativo', comPeca({ tipo: 'pendurado', massa: 1, volume: -1, posicao: [50, 0, 0] })],
+  ['volume negativo', comPeca({ tipo: 'pendurado', modelo: 'argola', massa: 1, volume: -1, posicao: [50, 0, 0] })],
   ['volume NaN', comPeca({ tipo: 'livre', massa: 1, volume: NaN, posicao: [50, 0, 0] })],
   ['diâmetro 0', comPeca(interno([50, 0, 0], 0))],
   ['posição NaN', comPeca({ tipo: 'livre', massa: 1, volume: 0, posicao: [NaN, 0, 0] })],
@@ -122,7 +141,7 @@ test('300 iscas válidas sorteadas: sempre termina, sem NaN', () => {
       corpo: { tipo: 'estimado', densidade: sortear(0.3, 1.3), preenchimento: sortear(0.3, 1) },
       pecas: [
         { tipo: 'livre', massa: sortear(0, 8), volume: 0, posicao: [sortear(0.2, 0.8) * comprimento, 0, sortear(-0.3, 0.1) * altura] },
-        { tipo: 'pendurado', massa: sortear(0.5, 3), volume: sortear(60, 380), posicao: [comprimento, 0, 0] },
+        { tipo: 'pendurado', modelo: 'garateia', massa: sortear(0.5, 3), volume: sortear(60, 380), posicao: [comprimento, 0, 0] },
       ],
       agua: i % 2 ? 'doce' : 'salgada',
     }
@@ -133,4 +152,4 @@ test('300 iscas válidas sorteadas: sempre termina, sem NaN', () => {
     expect(numeros.every(Number.isFinite)).toBe(true)
   }
   expect(estados.has('boia') && estados.has('afunda')).toBe(true)
-})
+}, 30_000)

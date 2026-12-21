@@ -1,0 +1,161 @@
+import type { Peca } from '../fisica/massa.ts'
+
+export type Lingua = 'pt' | 'en'
+
+const pt = {
+  codigo: 'pt-BR',
+  titulo: 'Laboratório de Iscas',
+  exemplos: 'Abrir exemplo',
+  exemplo: { boia: 'Que boia', suspensa: 'Suspensa', afunda: 'Que afunda' },
+  desfazer: 'Desfazer',
+  refazer: 'Refazer',
+  cena: 'Isca na água. Arraste ou use as setas para girar.',
+  sem3D: 'Este navegador não mostra 3D. O corte e o resultado continuam valendo.',
+  porDentro: 'Ver por dentro',
+  pintura: 'Pintura',
+  pinturas: { tucunare: 'Tucunaré', lambari: 'Lambari', osso: 'Osso' },
+
+  estado: { boia: 'Boia', suspensa: 'Suspensa', afunda: 'Afunda' },
+  naoCoube: 'Não coube',
+  semConta: 'Sem resultado',
+  motivo: {
+    'medida-invalida': 'Uma das medidas não vale. Confira os números do corpo.',
+    'peso-invalido': 'Um dos pesos não vale. Confira os números digitados.',
+    'peso-fora-do-corpo': 'O chumbo marcado com “!” está saindo do corpo. Puxe para dentro ou use um menor.',
+    'pesos-sobrepostos': 'Dois chumbos estão no mesmo lugar. Afaste um do outro.',
+    'nao-convergiu': 'Não consegui calcular esta isca. Mude um pouco a forma ou os pesos.',
+  },
+  reta: 'Fica reta',
+  emPe: (cima: boolean) => `Fica em pé, de nariz para ${cima ? 'cima' : 'baixo'}`,
+  inclinada: (graus: string, cima: boolean) => `Para a ${graus}°, de nariz para ${cima ? 'cima' : 'baixo'}`,
+  deitada: ', deitada de lado',
+  giraLivre: ', e gira livre',
+  semPosicao: 'Não tem posição certa: para de qualquer jeito.',
+  semQueda: 'Ângulo sem contar a força da água na queda.',
+  pesa: (g: string) => `Pesa ${g} g.`,
+  noPonto: 'Está no ponto.',
+  cabem: (g: string) => `Cabem mais ${g} g até ficar suspensa.`,
+  tire: (g: string) => `Tire ${g} g para ficar suspensa.`,
+
+  corte: 'Corte da isca. Arraste as peças e as alças.',
+  centroPeso: 'centro do peso',
+  centroVolume: 'centro do volume',
+  puxarNariz: 'Puxar o nariz',
+  puxarCauda: 'Puxar a cauda',
+  puxarDorso: 'Puxar o dorso',
+  puxarVentre: 'Puxar a barriga',
+  adicionar: { chumbo: 'Adicionar chumbo', garateia: 'Adicionar garateia', argola: 'Adicionar argola' },
+
+  corpo: 'Corpo',
+  comprimento: 'Comprimento',
+  altura: 'Altura',
+  largura: 'Largura',
+  pico: 'Ponto mais alto',
+  ventre: 'Barriga',
+  nariz: 'Nariz afinado',
+  cauda: 'Cauda afinada',
+  faixa: (min: string, max: string) => `Use um número de ${min} a ${max}.`,
+
+  peca: { interno: 'Chumbo', garateia: 'Garateia', argola: 'Argola', livre: 'Peso' },
+  descricao: (nome: string, g: string, mm: string) => `${nome} de ${g} g, a ${mm} mm do nariz`,
+  foraDoLugar: ', fora do lugar',
+  doNariz: (mm: string) => `A ${mm} mm do nariz.`,
+  escolha: 'Clique numa peça do corte para mudar o peso dela.',
+  massa: 'Peso da peça',
+  tirar: 'Tirar da isca',
+
+  material: 'Material e água',
+  plastico: 'Plástico',
+  preenchimento: 'Preenchimento',
+  pesei: 'Pesei o corpo na balança',
+  pesoCorpo: 'Peso do corpo',
+  agua: 'Água',
+  aguas: { doce: 'Doce', salgada: 'Salgada' },
+
+  ignora: 'O que esta conta não considera',
+  ignorado: 'Nado, linha, correnteza, barbela, ar preso e água que entra no corpo. O balanço da animação é ilustrativo: o que o programa calcula é a posição em que a isca para.',
+  outraLingua: 'English',
+}
+export type Textos = typeof pt
+
+const en: Textos = {
+  codigo: 'en',
+  titulo: 'Lure Lab',
+  exemplos: 'Open example',
+  exemplo: { boia: 'Floating', suspensa: 'Suspending', afunda: 'Sinking' },
+  desfazer: 'Undo',
+  refazer: 'Redo',
+  cena: 'Lure in water. Drag or use the arrow keys to rotate.',
+  sem3D: 'This browser cannot show 3D. The cutaway and the result still work.',
+  porDentro: 'See inside',
+  pintura: 'Paint',
+  pinturas: { tucunare: 'Peacock bass', lambari: 'Baitfish', osso: 'Bone' },
+
+  estado: { boia: 'Floats', suspensa: 'Suspends', afunda: 'Sinks' },
+  naoCoube: 'Doesn’t fit',
+  semConta: 'No result',
+  motivo: {
+    'medida-invalida': 'One of the measurements is not valid. Check the body numbers.',
+    'peso-invalido': 'One of the weights is not valid. Check the numbers you typed.',
+    'peso-fora-do-corpo': 'The weight marked “!” sticks out of the body. Pull it in or use a smaller one.',
+    'pesos-sobrepostos': 'Two weights are in the same place. Move them apart.',
+    'nao-convergiu': 'This lure could not be calculated. Change the shape or the weights a little.',
+  },
+  reta: 'Sits level',
+  emPe: (cima) => `Stands upright, nose ${cima ? 'up' : 'down'}`,
+  inclinada: (graus, cima) => `Rests at ${graus}°, nose ${cima ? 'up' : 'down'}`,
+  deitada: ', lying on its side',
+  giraLivre: ', and rolls freely',
+  semPosicao: 'No fixed position: it rests any way up.',
+  semQueda: 'Angle ignores the push of the water while sinking.',
+  pesa: (g) => `Weighs ${g} g.`,
+  noPonto: 'Just right.',
+  cabem: (g) => `Add ${g} g to make it suspend.`,
+  tire: (g) => `Remove ${g} g to make it suspend.`,
+
+  corte: 'Lure cutaway. Drag the parts and the handles.',
+  centroPeso: 'center of mass',
+  centroVolume: 'center of volume',
+  puxarNariz: 'Pull the nose',
+  puxarCauda: 'Pull the tail',
+  puxarDorso: 'Pull the back',
+  puxarVentre: 'Pull the belly',
+  adicionar: { chumbo: 'Add weight', garateia: 'Add treble hook', argola: 'Add split ring' },
+
+  corpo: 'Body',
+  comprimento: 'Length',
+  altura: 'Height',
+  largura: 'Width',
+  pico: 'Highest point',
+  ventre: 'Belly',
+  nariz: 'Nose taper',
+  cauda: 'Tail taper',
+  faixa: (min, max) => `Use a number from ${min} to ${max}.`,
+
+  peca: { interno: 'Lead weight', garateia: 'Treble hook', argola: 'Split ring', livre: 'Weight' },
+  descricao: (nome, g, mm) => `${nome}, ${g} g, ${mm} mm from the nose`,
+  foraDoLugar: ', out of place',
+  doNariz: (mm) => `${mm} mm from the nose.`,
+  escolha: 'Click a part in the cutaway to change its weight.',
+  massa: 'Part weight',
+  tirar: 'Remove from lure',
+
+  material: 'Material and water',
+  plastico: 'Plastic',
+  preenchimento: 'Infill',
+  pesei: 'I weighed the body on a scale',
+  pesoCorpo: 'Body weight',
+  agua: 'Water',
+  aguas: { doce: 'Fresh', salgada: 'Salt' },
+
+  ignora: 'What this calculation leaves out',
+  ignorado: 'Swimming action, line, current, diving lip, trapped air and water getting into the body. The rocking motion is only for show: the program calculates the position where the lure comes to rest.',
+  outraLingua: 'Português',
+}
+
+export const TEXTOS: Record<Lingua, Textos> = { pt, en }
+
+export const numero = (t: Textos, x: number, casas = 1) => x.toLocaleString(t.codigo, { maximumFractionDigits: casas, useGrouping: false })
+/** Aceita vírgula ou ponto; devolve NaN se não for número. */
+export const ler = (texto: string) => (/^\s*-?\d*[.,]?\d+\s*$/.test(texto) ? Number(texto.replace(',', '.')) : NaN)
+export const nomeDaPeca = (t: Textos, p: Peca) => t.peca[p.tipo === 'pendurado' ? p.modelo : p.tipo]

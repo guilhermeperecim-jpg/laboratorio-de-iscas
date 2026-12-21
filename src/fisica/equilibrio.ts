@@ -12,9 +12,9 @@ export type Postura =
   | { tipo: 'indefinida' }
   | { tipo: 'nao-convergiu' }
 
-const produto = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const cruz = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-function unitario(a: V3): V3 {
+export const produto = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+export const cruz = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+export function unitario(a: V3): V3 {
   const t = Math.hypot(...a)
   return [a[0] / t, a[1] / t, a[2] / t]
 }
@@ -33,7 +33,7 @@ function definida(cima: V3, nivel: number | null, rolagemLivre = false): Postura
 }
 
 /** Centro da água deslocada pelo corpo (ou pela parte submersa dele) e pelas peças. */
-function centroDeslocado(corpo: { volume: number; centro: V3 }, c: Conjunto): V3 {
+export function centroDeslocado(corpo: { volume: number; centro: V3 }, c: Conjunto): V3 {
   const total = corpo.volume + c.volumePecas
   return corpo.centro.map((x, i) => (x * corpo.volume + c.centroPecas[i] * c.volumePecas) / total) as V3
 }
