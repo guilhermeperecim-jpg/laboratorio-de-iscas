@@ -186,6 +186,30 @@ test('baixa o STL da isca do momento do clique', async ({ page }) => {
   expect(maior).toBeGreaterThan(108)
 })
 
+test('a folga escolhida entra no STL e fica guardada, e a peça de teste baixa', async ({ page }) => {
+  await page.goto('/')
+  await abrirPainel(page)
+  const baixar = async (botao: string) => {
+    const espera = page.waitForEvent('download')
+    await page.getByRole('button', { name: botao }).click()
+    const d = await espera
+    return { nome: d.suggestedFilename(), stl: await readFile(await d.path()) }
+  }
+  const normal = await baixar('Baixar STL')
+  await expect(painel(page)).toContainText('STL baixado. Abra')
+  await page.getByText('Ajustar para a impressora').click()
+  const teste = await baixar('Baixar peça de teste')
+  expect(teste.nome).toBe('peca-de-teste.stl')
+  expect(teste.stl.length).toBe(84 + 50 * teste.stl.readUInt32LE(80))
+  await expect(painel(page)).toContainText('Peça de teste baixada')
+  await page.getByLabel('Furo do pino').selectOption({ label: 'Coluna 4: 2,4 mm' })
+  expect((await baixar('Baixar STL')).stl.equals(normal.stl)).toBe(false)
+  await page.reload()
+  await abrirPainel(page)
+  await page.getByText('Ajustar para a impressora').click()
+  await expect(page.getByLabel('Furo do pino')).toHaveValue('2.4')
+})
+
 test('impressão bloqueada diz o motivo e marca a peça no corte', async ({ page }) => {
   const isca = { ...EXEMPLOS.boia, pecas: [...EXEMPLOS.boia.pecas, chumbo(1, [30, 0, -4.5])] }
   await page.goto('/' + paraLink({ isca, pintura: 'osso', acabamento: 'verniz' }))
@@ -247,7 +271,7 @@ test('painel em inglês, sem rolar para o lado e com alvos bons para o dedo', as
   expect(Math.min(...alturas)).toBeGreaterThanOrEqual(43.5)
 })
 
-for (const w of [360, 768, 900]) {
+for (const w of [360, 768, 900, 990]) {
   test(`o botão de salvar não cobre o resultado com ${w} px de largura`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 1024 })
     await page.goto('/')

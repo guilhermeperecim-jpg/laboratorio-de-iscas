@@ -6,32 +6,37 @@
 [![Three.js](https://img.shields.io/badge/Three.js-000000?style=flat-square&logo=three.js)](https://threejs.org/)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue?style=flat-square)](LICENSE)
 
-Projete uma isca de pesca no navegador e descubra, antes de imprimir em 3D, se ela **boia, afunda ou fica suspensa**, e em que ângulo para na água.
+Projete uma isca de pesca no navegador e descubra, antes de imprimir em 3D, se ela **boia, afunda ou fica suspensa**, e em que ângulo para na água. Depois, puxe a linha e veja **como ela nada**.
 
 ![Arrastando o chumbo no corte, a isca muda de ângulo; depois, outras águas e a lanterna à noite](docs/imagens/demonstracao.webp)
 
-> **In English:** design a fishing lure in the browser and find out, before 3D printing it, whether it floats, sinks or suspends, and at what angle it comes to rest. The app itself is available in English and Portuguese.
+> **In English:** design a fishing lure in the browser and find out, before 3D printing it, whether it floats, sinks or suspends, and at what angle it comes to rest. Then reel it in and watch how a jointed lure swims. The app itself is available in English and Portuguese.
 
 ## Por que existe
 Quem faz a própria isca costuma acertar o chumbo por tentativa: imprime, cola, põe na água, vê que ficou torta e começa de novo. Aqui, mexer 1 mm no chumbo mostra na hora o que muda.
 
 ## O que faz
 - **Isca em 3D na água**, que balança e assenta na posição calculada. Dá para girar e ver os chumbos por dentro.
+- **Modo recolhendo:** escolha a velocidade e veja, do alto, como a isca trabalha puxada pela linha. O programa diz quantas vezes ela bate a cauda por segundo e quanto varre de um lado ao outro.
+- **Isca inteira ou articulada,** em 2 ou 3 partes. A articulação pode ser arrastada no corte, com a isca nadando.
 - **Cinco cores de água, de dia e de noite:** limpa, verde, cor de chá, barrenta e azul. À noite, a lanterna segue o mouse.
 - **Quatro acabamentos:** fosca, com verniz, cromada e holográfica, que reflete a luz escama por escama.
 - **Corte lateral editável:** puxe o contorno, os chumbos, as garateias e as argolas com mouse, dedo ou teclado.
 - **Resultado em palavras:** o estado, o ângulo, o peso e quantos gramas faltam ou sobram para ficar suspensa.
-- **Arquivo para impressão 3D:** um STL com as duas metades, as cavidades dos chumbos e os furos dos pitões. Se a parede ficar fina demais, o programa não gera o arquivo e diz qual peça mudar.
+- **Arquivo para impressão 3D:** um STL com as duas metades, as cavidades dos chumbos, os furos dos pitões e os furos para dois pinos de alinhamento, feitos de pedaços de filamento. Na articulada, cada parte sai separada, com o canal do pino de aço e os rasgos onde os olhais giram. Se a parede ficar fina demais, o programa não gera o arquivo e diz qual peça mudar.
+- **Ajuste para a impressora:** uma peça de teste com quatro folgas de cada furo mostra qual medida usar antes de gastar plástico na isca.
 - **Link com a isca dentro:** o projeto inteiro vai no endereço, sem servidor e sem conta. Também salva sozinho no navegador e em arquivo.
 - Português e inglês, computador e celular, desfazer e refazer.
 
+![A isca articulada em três partes, nadando em S enquanto é recolhida](docs/imagens/recolhendo.webp)
+
 <table>
   <tr>
-    <td width="70%"><img src="docs/imagens/stl.png" alt="STL com as duas metades da isca; embaixo, o lado do corte com a cavidade do chumbo e os furos"></td>
+    <td width="70%"><img src="docs/imagens/stl.png" alt="STL da isca articulada: três partes, cada uma em duas metades; embaixo, o lado do corte com as cavidades, os furos e as articulações"></td>
     <td width="30%"><img src="docs/imagens/celular.png" alt="Tela no tamanho de celular, com a isca suspensa"></td>
   </tr>
   <tr>
-    <td align="center">O STL gerado: por fora e pelo lado do corte</td>
+    <td align="center">O STL da articulada: por fora e pelo lado do corte</td>
     <td align="center">No tamanho de celular</td>
   </tr>
 </table>
@@ -46,11 +51,19 @@ Quem faz a própria isca costuma acertar o chumbo por tentativa: imprime, cola, 
 
 Quando não existe uma posição definida, ele diz isso em vez de inventar um ângulo.
 
+### Como o nado é calculado
+A isca recolhida é uma fila de partes rígidas, ligadas por pinos em pé e puxadas pelo nariz. O corpo é cortado em 32 fatias, e em cada uma a água age pela massa que o corpo desvia ([teoria do corpo esbelto](https://doi.org/10.1017/S0022112060001110), de Lighthill), pelo arrasto de lado e pelo atrito. Somam-se o arrasto das garateias, a linha e o batente das articulações.
+
+**O balanço não é uma animação pronta.** Ele nasce dessas forças ou não aparece: nos exemplos, a isca inteira vai reta, a de duas partes faz curvas abertas e a de três nada mais fechado e mais rápido. A mesma conta move a cena e gera os números.
+
+Ela não é exata. Num [ensaio em tanque](https://repository.kulib.kyoto-u.ac.jp/server/api/core/bitstreams/03ea96f0-89ba-46fe-bf13-da96645dda3f/content), uma isca inteira, com a barbela retirada, ainda balançou de 8 a 20 graus; aqui ela aparece reta. As constantes de arrasto são valores usuais, não medidos nestas iscas. Por isso a tela chama o resultado de estimativa. Quatro partes ficaram de fora: o resultado mudava demais com pequenas trocas nas constantes.
+
 ### Como a visibilidade é estimada
 Cada água tem a sua transparência, medida em campo com o [disco de Secchi](https://pt.wikipedia.org/wiki/Disco_de_Secchi): a fundura em que ele some de vista. Dela sai quanto de cada cor atravessa 10 cm de água. À noite, a luz da lanterna faz esse caminho duas vezes e também acende a sujeira da água. A [barrenta](https://en.wikipedia.org/wiki/Whitewater_river_(river_type)) (40 cm) e a [limpa](https://en.wikipedia.org/wiki/Clearwater_river_(river_type)) (2,4 m) ficam dentro das faixas publicadas para rios da Amazônia; as outras três são estimativas.
 
 ### O que a conta ignora
-- Nado, linha, correnteza e barbela.
+- Correnteza, barbela, toques de vara e o giro da isca no próprio eixo.
+- No recolhimento, a esteira que a frente da isca deixa para a cauda.
 - A força da água na queda: para a isca que afunda, o ângulo vale para ela parada.
 - Ar preso e água que entra no corpo.
 - Variação de peso dentro do corpo: o material conta como espalhado por igual.
@@ -65,9 +78,11 @@ Cada água tem a sua transparência, medida em campo com o [disco de Secchi](htt
 | Ângulo de um caso com resposta conhecida (esfera com chumbo fora do centro) | erro de até 0,3° |
 | Ângulo com malha mais fina | muda até 0,5° |
 | STL | fechado, e com o volume esperado das duas metades |
+| STL fatiado em camadas de 0,2 mm | os exemplos saem sem precisar de suporte |
+| Nado de 60 iscas sorteadas, na puxada mais rápida | em nenhuma a conta estoura |
 | **Isca impressa, na água** | **ainda não testada** |
 
-As quatro primeiras linhas são testes automáticos. A última é o próximo passo: imprimir, pôr na água e publicar aqui o previsto e o medido, inclusive os erros.
+As linhas de volume, ângulo, STL fechado e nado são testes automáticos; as camadas foram conferidas com a biblioteca de corte, ainda não num fatiador. A última é o próximo passo: imprimir, pôr na água e publicar aqui o previsto e o medido, inclusive os erros.
 
 ## Decisões técnicas
 - **Tudo no navegador.** Sem servidor, não há espera de rede nem dado de ninguém para guardar.
@@ -86,7 +101,7 @@ Arrastando o comprimento por 10 segundos em 1366 × 768, num notebook com placa 
 | Tempo entre quadros | 16,7 ms | 16,8 ms | 17 ms |
 | Da mexida ao resultado | 13,0 ms | 22,7 ms | 50 ms |
 
-À noite, com a lanterna seguindo o mouse, a cena se mantém em 60 quadros por segundo.
+Com a isca articulada nadando ao mesmo tempo, o trabalho por mexida fica em 5,1 ms (95% até 7,3 ms) e o resultado chega em 24 ms, sem perder quadros. À noite, com a lanterna seguindo o mouse, também não.
 
 O STL de 2 MB sai em cerca de 0,4 s, com o programa servido do próprio computador.
 
@@ -106,25 +121,27 @@ Depois, abra `http://localhost:5188`.
 | `npm run e2e` | Testes da tela, no Microsoft Edge já instalado |
 | `npm run build` | Confere os tipos e gera a versão final em `dist/` |
 | `npm run medir` | Mede o tempo do cálculo |
-| `npm run medir:tela` | Mede a fluidez; antes, rode `npm run build` e `npm run preview` |
+| `npm run medir:tela` | Mede a fluidez (com `-- recolhendo`, enquanto a isca nada); antes, rode `npm run build` e `npm run preview` |
 
 ## Onde está cada coisa
 
 | Pasta | Faz | Não sabe de |
 |---|---|---|
 | [`src/forma`](src/forma) | Transforma medidas em malha 3D | física e tela |
-| [`src/fisica`](src/fisica) | Volume, peso e posição de repouso | tela |
+| [`src/fisica`](src/fisica) | Volume, peso, posição de repouso e nado | tela |
 | [`src/exportar`](src/exportar) | Corta as metades e gera o STL | tela |
 | [`src/projeto`](src/projeto) | Formato do arquivo, conferência e link | cálculo da física |
 | [`src/tela`](src/tela) | Controles, cena 3D e textos | contas |
 
-A função principal é `simular`, em [`src/simular.ts`](src/simular.ts), e há três iscas prontas em [`src/exemplos.ts`](src/exemplos.ts).
+A função principal é `simular`, em [`src/simular.ts`](src/simular.ts), e há quatro iscas prontas em [`src/exemplos.ts`](src/exemplos.ts).
 
 ## Próximos passos
 - [x] Física e forma
 - [x] Tela 3D com corte editável
 - [x] Salvar, link e STL
-- [ ] Refinar o arquivo de impressão
+- [x] Pinos de alinhamento e peça de teste
+- [x] Isca articulada e modo recolhendo
+- [ ] Imprimir a peça de teste e acertar as folgas
 - [ ] Imprimir, testar na água e publicar o previsto contra o medido
 - [ ] Página no ar
 

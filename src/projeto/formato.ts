@@ -1,7 +1,7 @@
 import type { Peca, PesoCorpo } from '../fisica/massa.ts'
 import { alturaDoLado, raioRelativo, type FormaCorpo } from '../forma/malha.ts'
 import { argola, chumbo, garateia } from '../pecas.ts'
-import type { Isca } from '../simular.ts'
+import { CORTES, type Isca } from '../simular.ts'
 
 export type Pintura = 'tucunare' | 'lambari' | 'osso'
 export type Acabamento = 'fosca' | 'verniz' | 'cromada' | 'holografica'
@@ -36,13 +36,13 @@ export function encaixar(f: FormaCorpo, p: Peca, x: number, z: number): Peca {
 
 /** Só o que a pessoa escolhe: diâmetro do chumbo e volume do aço são recalculados ao abrir. */
 export function resumir({ isca, pintura, acabamento }: Projeto) {
-  const { comprimento, altura, largura, pico, nariz, cauda, ventre } = isca.forma
+  const { comprimento, altura, largura, pico, nariz, cauda, ventre, cortes } = isca.forma
   return {
     versao: VERSAO,
     pintura,
     acabamento,
     agua: isca.agua,
-    forma: { comprimento, altura, largura, pico, nariz, cauda, ventre },
+    forma: { comprimento, altura, largura, pico, nariz, cauda, ventre, ...(cortes?.length ? { cortes } : {}) },
     corpo: isca.corpo.tipo === 'medido' ? { massa: isca.corpo.massa } : { densidade: isca.corpo.densidade, preenchimento: isca.corpo.preenchimento },
     pecas: isca.pecas.map((p) => {
       if (p.tipo === 'livre') throw new Error('Peso livre ainda não existe na tela')
@@ -78,6 +78,10 @@ export function conferir(o: any): Leitura {
   if (typeof o.versao === 'number' && o.versao > VERSAO) return { ok: false, motivo: 'versao-nova' }
   if (o.versao !== VERSAO) throw new Error('versão')
   const forma = Object.fromEntries(Object.entries(ALCANCE).map(([k, faixa]) => [k, numero(o.forma[k], faixa)])) as unknown as FormaCorpo
+  const cortes = o.forma.cortes ?? []
+  if (!Array.isArray(cortes) || cortes.length > CORTES.maximo) throw new Error('articulações')
+  if (cortes.length) forma.cortes = cortes.map((c) => numero(c, CORTES.faixa))
+  if (forma.cortes?.some((c, i, todos) => i > 0 && c - todos[i - 1] < CORTES.entre - 1e-6)) throw new Error('articulações juntas')
   const corpo: PesoCorpo = 'massa' in o.corpo
     ? { tipo: 'medido', massa: numero(o.corpo.massa, MASSA.corpo) }
     : { tipo: 'estimado', densidade: numero(o.corpo.densidade, [0.1, 5]), preenchimento: numero(o.corpo.preenchimento, PREENCHIMENTO) }

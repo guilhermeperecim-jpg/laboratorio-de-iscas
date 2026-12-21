@@ -6,7 +6,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; color: var(--tinta); background: var(--mesa); font: 400 15px/1.4 'Archivo Variable', 'Segoe UI', sans-serif; }
-#app { min-height: 100vh; display: grid; grid-template-rows: minmax(330px, 1fr) auto auto; }
+#app { min-height: 100vh; display: grid; grid-template-rows: minmax(330px, 1fr); grid-auto-rows: auto; }
 h1, h2, p, fieldset, legend { margin: 0; padding: 0; border: 0; font: inherit; }
 h2 { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
 :focus-visible { outline: 3px solid var(--azul); outline-offset: 2px; }
@@ -33,6 +33,7 @@ header strong { font-size: 17px; font-weight: 700; margin-right: auto; }
 header > div { display: flex; gap: 2px; pointer-events: auto; }
 header button { background: transparent; border-color: transparent; padding: 5px 10px; display: grid; place-items: center; }
 header button:hover:enabled { background: #ffffffa0; border-color: transparent; }
+header .lingua span + span { display: none; }
 
 #veredito { position: absolute; z-index: 1; left: 28px; top: 38%; max-width: 400px; pointer-events: none; transition: top 0.9s cubic-bezier(0.3, 0.9, 0.3, 1); }
 #veredito h1 {
@@ -42,8 +43,8 @@ header button:hover:enabled { background: #ffffffa0; border-color: transparent; 
 #veredito.erro h1 { font-size: clamp(38px, 4.6vw, 64px); }
 #veredito div { padding-top: 14px; color: var(--creme); font-size: 17px; line-height: 1.35; text-shadow: 0 1px 6px var(--fundo); }
 #veredito p + p { margin-top: 3px; }
-#veredito p:nth-child(3) { font-size: 14px; }
-#palco:not([data-estado='boia']) #veredito { top: 58%; }
+#veredito p:nth-child(3), #palco[data-estado='puxada'] #veredito p:last-child { font-size: 14px; }
+#palco:is([data-estado='suspensa'], [data-estado='afunda']) #veredito { top: 58%; }
 #palco:not([data-estado='boia']) #veredito h1 { color: var(--creme); }
 #palco[data-luz='noite'] :is(header, h1, .rotulo-angulo) { color: var(--creme); }
 #palco[data-luz='noite'] header button:hover:enabled { background: #ffffff26; }
@@ -73,6 +74,9 @@ header button:hover:enabled { background: #ffffffa0; border-color: transparent; 
 .amostra.tucunare { background: linear-gradient(#1c5a35 30%, #cfdc28 45% 62%, #f07a1c 80%); }
 .amostra.lambari { background: linear-gradient(#3d6274 30%, #c9d3d6 45% 65%, #f6f4ee 80%); }
 .amostra.osso { background: linear-gradient(90deg, #be2018 32%, #f1e8d0 42%); }
+
+/* Partes e recolhimento: no alto da cena, à direita, fora do caminho da isca e do texto. */
+.puxada { grid-area: 1 / 1; place-self: start end; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 62px 28px 0; color: var(--tinta); font-size: 15px; }
 
 /* ---- bancada */
 main { display: grid; grid-template-columns: 262px minmax(0, 1fr) 262px; gap: 0 34px; padding: 16px 28px 14px; align-items: start; }
@@ -115,6 +119,10 @@ fieldset.linha .opcoes { float: right; }
 #corte { display: block; width: 100%; height: 270px; overflow: visible; user-select: none; touch-action: pan-y; }
 .corpo { fill: #fff; stroke: var(--tinta); }
 .eixo { stroke: var(--traco); }
+/* Cobre o contorno com a cor da bancada e abre o vão entre as partes. */
+.vao { stroke: var(--tinta); }
+.fenda { stroke: var(--mesa); }
+.pino { stroke: #5d737d; stroke-dasharray: 2.4 1.4; }
 .regua line { stroke: #5d737d; }
 .regua text { fill: #46606b; font-weight: 600; }
 .toque { fill: transparent; touch-action: none; }
@@ -151,7 +159,7 @@ dialog { width: min(860px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
 dialog::backdrop { background: #16262e99; }
 .topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .topo h2 { font-size: 22px; margin: 0; }
-.partes { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 34px; margin-top: 12px; padding-bottom: 20px; }
+.partes { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; gap: 18px 34px; margin-top: 12px; padding-bottom: 20px; }
 .partes section { font-size: 14px; }
 .partes h3 { margin: 0 0 4px; font-size: 16px; font-weight: 700; }
 .partes input[readonly] { font: inherit; width: 100%; min-height: 36px; margin-top: 8px; padding: 0 8px; border: 1px solid var(--traco); border-radius: 5px; background: #fff; color: inherit; text-overflow: ellipsis; }
@@ -173,6 +181,7 @@ dialog .recado p { width: 100%; max-width: none; justify-content: space-between;
 
 /* Sem largura para uma linha só, os controles da cena descem para a bancada em vez de cobrir o texto. */
 @media (max-width: 1180px) {
+  .puxada { grid-area: auto; place-self: auto; justify-self: start; margin: 12px 28px 0; }
   .aparencia { grid-area: auto; place-self: auto; color: inherit; justify-content: space-between; padding: 12px 28px 0; }
   .aguas > span { text-align: left; }
   .aparencia label:has(:checked), .aparencia label:hover { background: #fff; }
@@ -189,26 +198,31 @@ dialog .recado p { width: 100%; max-width: none; justify-content: space-between;
   .corte { grid-column: 1 / -1; }
 }
 
-@media (max-width: 899px) {
-  header { gap: 4px 8px; }
-  header button.principal span { display: none; }
+@media (max-width: 980px) {
+  header { gap: 4px 6px; padding: 12px 20px; }
+  header button.principal span, header .lingua span { display: none; }
+  header .lingua span + span { display: inline; }
+  .exemplos button { padding: 5px 7px; font-size: 14px; }
 }
 
 @media (max-width: 759px) {
   #app { display: block; }
   #palco { height: max(300px, 40svh); }
   header { padding: 6px 12px; gap: 0; }
-  header strong { font-size: 16px; }
-  .exemplos { order: 3; margin: 0 auto 0 -8px; }
+  header strong { font-size: 14.5px; }
+  .exemplos { order: 5; margin: 0 auto 0 -8px; }
   .exemplos button { font-size: 14px; padding: 5px 8px; }
-  header button.principal { order: 4; font-size: 14px; }
+  header button.principal { font-size: 14px; padding: 5px 8px; }
   header button { min-width: 44px; }
-  #veredito, #palco:not([data-estado='boia']) #veredito { top: auto; bottom: 10px; left: 14px; right: 14px; max-width: none; }
+  #veredito, #palco:is([data-estado='suspensa'], [data-estado='afunda']) #veredito { top: auto; bottom: 10px; left: 14px; right: 14px; max-width: none; }
   #veredito h1, #veredito.erro h1 { position: static; font-size: 34px; color: var(--creme); padding: 0; margin-left: -2px; }
   #veredito div { padding: 0; font-size: 14px; }
   #veredito p + p { margin: 0; }
-  #veredito p:nth-child(3) { font-size: 12.5px; }
+  #veredito p:nth-child(3), #palco[data-estado='puxada'] #veredito p:last-child { font-size: 12.5px; }
   .sem-3d { right: 14px; left: 14px; top: 92px; max-width: none; }
+  .puxada { margin: 10px 12px 0; }
+  .puxada fieldset { flex: 1 1 100%; }
+  .puxada label { flex: 1; justify-content: center; }
   .aparencia { padding: 10px 12px 0; gap: 6px; }
   .aparencia legend, .aguas > span { display: none; }
   .aparencia fieldset { gap: 2px; }
@@ -227,7 +241,7 @@ dialog .recado p { width: 100%; max-width: none; justify-content: space-between;
   input[type='range']::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -10px; }
   .marcar { min-height: 44px; font-size: 15px; }
   dialog { padding: 14px 16px 0; }
-  .partes { grid-template-columns: minmax(0, 1fr); }
+  .partes { grid-template: none / minmax(0, 1fr); }
   .impressao { grid-area: auto; border-left: 0; padding-left: 0; }
   .partes input[readonly], .botao { min-height: 44px; }
   dialog .recado { margin: 0 -16px; }

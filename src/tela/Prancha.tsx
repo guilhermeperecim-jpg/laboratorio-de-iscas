@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type PointerEvent } from 'react'
-import { alturaDoLado, raioRelativo, type FormaCorpo } from '../forma/malha.ts'
+import { alturaDoLado, raioRelativo, VAO, type FormaCorpo } from '../forma/malha.ts'
 import type { Resultado } from '../simular.ts'
 import { ALCANCE } from '../projeto/formato.ts'
 import type { Acao, Estado } from './estado.ts'
@@ -10,7 +10,7 @@ interface Vista { x: number; y: number; w: number; h: number }
 
 const ALCAS = ['nariz', 'cauda', 'dorso', 'ventre'] as const
 type Alca = (typeof ALCAS)[number]
-type Pego = { alca: Alca } | { peca: number }
+type Pego = { alca: Alca } | { peca: number } | { corte: number }
 /** `vista` e `forma` do começo do arraste: o desenho não anda enquanto a pessoa puxa, e ir e voltar não acumula erro. */
 interface Arraste { pego: Pego; vista: Vista; forma: FormaCorpo; dx: number; dy: number }
 
@@ -53,7 +53,7 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
   const vista = arraste?.vista ?? enquadrar(f)
   /** Quantos mm cabem num pixel: traços e alças ficam do mesmo tamanho em qualquer isca. */
   const px = Math.max(vista.w / tamanho.w, vista.h / tamanho.h)
-  const pego = arraste && ('alca' in arraste.pego || isca.pecas[arraste.pego.peca]) ? arraste.pego : null
+  const pego = arraste && (!('peca' in arraste.pego) || isca.pecas[arraste.pego.peca]) ? arraste.pego : null
   // Puxando o nariz, é a cauda que fica parada.
   const desvio = pego && 'alca' in pego && pego.alca === 'nariz' ? arraste!.forma.comprimento - f.comprimento : 0
   const caminho = useMemo(() => contorno(f), [f])
@@ -65,6 +65,10 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
     ventre: [ventreU * f.comprimento, alturaDoLado(f, -1) * raioRelativo(f, ventreU) + 14 * px],
   }
 
+  const cortes = (f.cortes ?? []).map((c) => ({ x: c * f.comprimento, dorso: -alturaDoLado(f, 1) * raioRelativo(f, c), ventre: alturaDoLado(f, -1) * raioRelativo(f, c) }))
+  /** A alça da articulação fica embaixo, uma linha depois da alça da barriga: as duas podem cair no mesmo lugar. */
+  const alcaDoCorte = (i: number): [number, number] => [cortes[i].x, cortes[i].ventre + 36 * px]
+
   const ponto = (e: PointerEvent) => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse())
 
   /** As áreas de toque se sobrepõem, então vale o que estiver mais perto do dedo, e não o que está por cima. */
@@ -74,6 +78,7 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
     const opcoes: { pego: Pego; x: number; y: number }[] = [
       ...isca.pecas.map(({ posicao: [x, , z] }, peca) => ({ pego: { peca }, x, y: -z })),
       ...ALCAS.map((alca) => ({ pego: { alca }, x: alcas[alca][0], y: alcas[alca][1] })),
+      ...cortes.map((_, corte) => ({ pego: { corte }, x: alcaDoCorte(corte)[0], y: alcaDoCorte(corte)[1] })),
     ]
     const longe = (o: { x: number; y: number }) => Math.hypot(o.x - p.x, o.y - p.y)
     const { pego, x, y } = opcoes.reduce((a, b) => (longe(b) < longe(a) ? b : a))
@@ -88,6 +93,7 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
     const p = ponto(e)
     const [x, y] = [p.x + arraste.dx, p.y + arraste.dy]
     if ('peca' in pego) agir({ tipo: 'mover-peca', indice: pego.peca, x, z: -y })
+    else if ('corte' in pego) agir({ tipo: 'mover-corte', indice: pego.corte, lugar: x / f.comprimento })
     else if (pego.alca === 'cauda') puxar('cauda', x - FOLGA * px)
     else if (pego.alca === 'nariz') puxar('nariz', arraste.forma.comprimento - (x + FOLGA * px))
     else if (pego.alca === 'dorso') puxar('dorso', -y - 14 * px, x / f.comprimento)
@@ -148,6 +154,14 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
     e.preventDefault()
   }
 
+  function teclaNoCorte(e: KeyboardEvent, i: number) {
+    const lado = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (arraste || !lado) return
+    e.preventDefault()
+    comecarTecla(e)
+    agir({ tipo: 'mover-corte', indice: i, lugar: (cortes[i].x + lado * (e.shiftKey ? 5 : 1)) / f.comprimento })
+  }
+
   const errada = resultado?.estado === 'erro' ? resultado.peca : bloqueada
   const centros = resultado && resultado.estado !== 'erro' ? resultado : null
   const nomes: Record<Alca, string> = { nariz: t.puxarNariz, cauda: t.puxarCauda, dorso: t.puxarDorso, ventre: t.puxarVentre }
@@ -161,6 +175,14 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
       <g transform={`translate(${desvio})`}>
         <path className="corpo" d={caminho} strokeWidth={2 * px} />
         <line className="eixo" x2={f.comprimento} strokeWidth={px} strokeDasharray={`${6 * px} ${5 * px}`} />
+
+        {cortes.map((c, i) => (
+          <g key={i} className="articulacao" aria-hidden="true">
+            <path className="vao" d={`M${c.x} ${c.dorso - px}V${c.ventre + px}`} strokeWidth={2 * VAO.meio + 4 * px} />
+            <path className="fenda" d={`M${c.x} ${c.dorso - 2 * px}V${c.ventre + 2 * px}`} strokeWidth={2 * VAO.meio} />
+            <path className="pino" d={`M${c.x - VAO.pino} ${c.dorso + px}V${c.ventre - px}`} strokeWidth={1.2} />
+          </g>
+        ))}
 
         <g className="regua" strokeWidth={px}>
           <line x2={f.comprimento} y1={base} y2={base} />
@@ -180,6 +202,7 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
           >
             <circle className="toque" r={Math.max(p.tipo === 'interno' ? p.diametro / 2 : 0, DEDO * px)} />
             {p.tipo === 'interno' && <circle className="bola" r={p.diametro / 2} strokeWidth={2 * px} />}
+            {i === errada && p.tipo !== 'interno' && <circle className="bola" r={9 * px} strokeWidth={2 * px} />}
             {i === errada && <text className="alerta" y={6 * px} fontSize={17 * px} strokeWidth={3 * px} textAnchor="middle">!</text>}
             {p.tipo === 'pendurado' && (
               <g transform={`scale(${Math.cbrt(p.massa / (p.modelo === 'argola' ? 0.15 : 1.2))})`} strokeWidth={2.4 * px}>
@@ -210,13 +233,24 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
           </g>
         ))}
 
+        {cortes.map((c, i) => (
+          <g
+            key={i} className="alca deitada" transform={`translate(${alcaDoCorte(i)})`} role="slider" tabIndex={0} aria-label={t.moverCorte(i + 1)}
+            aria-valuenow={Math.round(c.x)} aria-valuemin={0} aria-valuemax={Math.round(f.comprimento)}
+            onPointerDown={pegar} onKeyDown={(e) => teclaNoCorte(e, i)} onKeyUp={soltarTecla} onBlur={soltarTecla}
+          >
+            <circle className="toque" r={DEDO * px} />
+            <path strokeWidth={2.2} vectorEffect="non-scaling-stroke" transform={`scale(${px})`} d="M-4-5-9 0l5 5M4-5 9 0 4 5M0-6V6" />
+          </g>
+        ))}
+
         {pego && (
           <text
             className="medida-viva" fontSize={15 * px} strokeWidth={4 * px} textAnchor="middle"
-            x={'peca' in pego ? isca.pecas[pego.peca].posicao[0] : alcas[pego.alca][0]}
-            y={('peca' in pego ? -alturaDoLado(f, 1) : alcas[pego.alca][1]) - 14 * px}
+            x={'peca' in pego ? isca.pecas[pego.peca].posicao[0] : 'corte' in pego ? cortes[pego.corte].x : alcas[pego.alca][0]}
+            y={('alca' in pego ? alcas[pego.alca][1] : -alturaDoLado(f, 1)) - 14 * px}
           >
-            {numero(t, 'peca' in pego ? isca.pecas[pego.peca].posicao[0] : deitada(pego.alca) ? f.comprimento : f.altura)} mm
+            {numero(t, 'peca' in pego ? isca.pecas[pego.peca].posicao[0] : 'corte' in pego ? cortes[pego.corte].x : deitada(pego.alca) ? f.comprimento : f.altura)} mm
           </text>
         )}
       </g>

@@ -2,7 +2,7 @@ import type { Peca, PesoCorpo } from '../fisica/massa.ts'
 import { alturaDoLado, type FormaCorpo, type V3 } from '../forma/malha.ts'
 import { argola, chumbo, diametroChumbo, garateia, volumeAco } from '../pecas.ts'
 import { encaixar, MAX_PECAS, type Acabamento, type Pintura, type Projeto } from '../projeto/formato.ts'
-import type { Isca } from '../simular.ts'
+import { CORTES, naArticulacao, type Isca } from '../simular.ts'
 
 export interface Estado {
   atual: Projeto
@@ -16,6 +16,8 @@ export type Acao =
   | { tipo: 'comecar-gesto' }
   | { tipo: 'terminar-gesto' }
   | { tipo: 'forma'; mudanca: Partial<FormaCorpo> }
+  | { tipo: 'partes'; quantas: 1 | 2 | 3 }
+  | { tipo: 'mover-corte'; indice: number; lugar: number }
   | { tipo: 'mover-peca'; indice: number; x: number; z: number }
   | { tipo: 'mudar-peca'; indice: number; massa: number }
   | { tipo: 'adicionar'; peca: 'chumbo' | 'garateia' | 'argola' }
@@ -64,6 +66,25 @@ function nova(isca: Isca, qual: 'chumbo' | 'garateia' | 'argola'): Peca {
   return chumbo(1, lugares.find(cabe) ?? lugares[0])
 }
 
+const prender = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
+const IDEAL = { 1: [], 2: [0.5], 3: [0.36, 0.66] }
+
+/** Articulações o mais perto possível do lugar ideal, longe dos chumbos e dos furos das outras peças. */
+function acharCortes({ forma: f, pecas }: Isca, quantas: 1 | 2 | 3): number[] {
+  const soltas = pecas.filter((p) => p.tipo === 'interno' || (p.posicao[0] > 0.03 * f.comprimento && p.posicao[0] < 0.97 * f.comprimento))
+  const raio = (p: Peca) => (p.tipo === 'interno' ? p.diametro / 2 : 1)
+  // Os olhais entram 8 mm na parte de trás; se não houver lugar assim, basta não pegar no vão.
+  const folgada = (c: number) => soltas.every((p) => { const d = p.posicao[0] - c * f.comprimento; return d + raio(p) < -7 || d - raio(p) > 10 })
+  const cabe = (c: number) => soltas.every((p) => !naArticulacao({ ...f, cortes: [c] }, p.posicao[0], raio(p)))
+  const cortes: number[] = []
+  IDEAL[quantas].forEach((ideal, i, todos) => {
+    const min = i ? cortes[i - 1] + CORTES.entre : CORTES.faixa[0], max = i < todos.length - 1 ? 0.55 : CORTES.faixa[1]
+    const lugares = Array.from({ length: 121 }, (_, k) => ideal + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.01).filter((c) => c >= min && c <= max)
+    cortes.push(lugares.find(folgada) ?? lugares.find(cabe) ?? prender(ideal, min, max))
+  })
+  return cortes
+}
+
 const trocar = <T>(lista: T[], indice: number, mudar: (x: T) => T) => lista.map((x, i) => (i === indice ? mudar(x) : x))
 
 function mudar(e: Estado, isca: Partial<Isca>, resto: Partial<Estado> = {}): Estado {
@@ -92,6 +113,17 @@ export function reduzir(e: Estado, a: Acao): Estado {
       const forma = { ...isca.forma, ...a.mudanca }
       // Recalcular as peças com a mesma forma mudaria a última casa delas.
       return JSON.stringify(forma) === JSON.stringify(isca.forma) ? e : mudar(e, comForma(isca, forma))
+    }
+    case 'partes': {
+      const { cortes: _, ...inteira } = isca.forma, cortes = acharCortes(isca, a.quantas)
+      return mudar(e, { forma: cortes.length ? { ...inteira, cortes } : inteira })
+    }
+    case 'mover-corte': {
+      const cortes = [...(isca.forma.cortes ?? [])]
+      const min = a.indice ? cortes[a.indice - 1] + CORTES.entre : CORTES.faixa[0]
+      const max = a.indice < cortes.length - 1 ? cortes[a.indice + 1] - CORTES.entre : CORTES.faixa[1]
+      cortes[a.indice] = prender(a.lugar, min, max)
+      return mudar(e, { forma: { ...isca.forma, cortes } })
     }
     case 'mover-peca': return mudar(e, { pecas: trocar(isca.pecas, a.indice, (p) => encaixar(isca.forma, p, a.x, a.z)) })
     case 'mudar-peca': return mudar(e, { pecas: trocar(isca.pecas, a.indice, (p) => comMassa(p, a.massa)) })

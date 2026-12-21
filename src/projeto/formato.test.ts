@@ -12,6 +12,7 @@ const sortear = ([min, max]: readonly [number, number]) => {
 }
 const sorteado = (i: number): Projeto => {
   const forma = Object.fromEntries(Object.entries(ALCANCE).map(([k, faixa]) => [k, sortear(faixa)])) as unknown as Projeto['isca']['forma']
+  if (i % 3) forma.cortes = i % 3 === 1 ? [sortear([0.2, 0.8])] : [sortear([0.2, 0.4]), sortear([0.6, 0.8])]
   const lugar = () => [sortear([0, forma.comprimento]), sortear([-forma.altura, forma.altura])] as const
   return {
     pintura: (['tucunare', 'lambari', 'osso'] as const)[i % 3],
@@ -112,4 +113,14 @@ test('endereço sem isca não é erro', () => {
   expect(doLink('')).toBeNull()
   expect(doLink('#')).toBeNull()
   expect(doLink('#outra-coisa')).toBeNull()
+})
+
+test('isca de antes das articulações abre inteira', () => {
+  expect(ler(mexido(() => {}))).toMatchObject({ ok: true })
+  expect(escrever(BOIA)).not.toContain('cortes')
+  expect(doLink(paraLink(BOIA))).toEqual({ ok: true, projeto: BOIA })
+})
+
+test.each([['0.5'], [[0.1]], [[0.5, 0.55]], [[0.7, 0.3]], [[0.2, 0.5, 0.8]], [[null]]])('articulação estragada não abre: %j', (cortes) => {
+  expect(ler(mexido((o) => { o.forma.cortes = cortes }))).toEqual({ ok: false, motivo: 'estragado' })
 })

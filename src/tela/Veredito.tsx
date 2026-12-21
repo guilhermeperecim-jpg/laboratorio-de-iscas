@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { NadoMedido } from '../fisica/nado.ts'
 import type { Resultado } from '../simular.ts'
 import { numero, type Textos } from './textos.ts'
 
@@ -25,8 +26,21 @@ function frases(t: Textos, r: Resultado): { palavra: string; linhas: string[] } 
   return { palavra: t.estado[r.estado], linhas }
 }
 
-export function Veredito({ t, resultado, falando }: { t: Textos; resultado: Resultado | null; falando: boolean }) {
-  const f = resultado && frases(t, resultado)
+/** O que a isca faz sendo recolhida. */
+export interface Nadando extends NadoMedido { velocidade: number; comprimento: number; partes: number }
+
+function frasesDoNado(t: Textos, n: Nadando): { palavra: string; linhas: string[] } {
+  const corre = Math.abs(n.inclinacao) >= 1.5 ? [t.corre(numero(t, Math.abs(n.inclinacao), 0), n.inclinacao > 0)] : []
+  const fim = t.puxadaA(numero(t, n.velocidade))
+  if (!n.vezes) return { palavra: t.nado.reta, linhas: [t.semNado(n.partes === 1), ...corre, fim] }
+  return {
+    palavra: n.nariz > n.comprimento / 2 ? t.nado.aberto : t.nado.fechado,
+    linhas: [t.bate(numero(t, n.vezes)), [t.varre(numero(t, n.varre / 10, n.varre < 100 ? 1 : 0)), ...corre].join(' '), fim],
+  }
+}
+
+export function Veredito({ t, resultado, nadando, falando }: { t: Textos; resultado: Resultado | null; nadando: Nadando | null; falando: boolean }) {
+  const f = nadando && resultado?.estado !== 'erro' ? frasesDoNado(t, nadando) : resultado && frases(t, resultado)
   const texto = f ? `${f.palavra}. ${f.linhas.join(' ')}` : ''
   // O leitor de tela só ouve depois que a pessoa solta o controle.
   const [dito, setDito] = useState('')

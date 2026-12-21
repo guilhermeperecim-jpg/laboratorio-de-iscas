@@ -1,10 +1,12 @@
 import * as T from 'three'
-import { alturaDoLado, raioRelativo } from '../../forma/malha.ts'
+import { alturaDoLado, alturaDosOlhais, parteDe, partes, raioRelativo, VAO } from '../../forma/malha.ts'
+import { criarNado, LIMITE, type Nado } from '../../fisica/nado.ts'
 import type { Peca } from '../../fisica/massa.ts'
 import type { Resultado } from '../../simular.ts'
 import type { Projeto } from '../../projeto/formato.ts'
 import { parado, passoCorpo, passoGarateia, passoMola, type Alvo, type Corpo3D, type Mola } from '../movimento.ts'
-import { criarCasco, geometriaArgola, geometriaGarateia, geometriaPitao } from './modelo.ts'
+import { ANEIS, criarCasco, geometriaArgola, geometriaGarateia, geometriaPitao } from './modelo.ts'
+import { criarCorrente } from './corrente.ts'
 import { orientar } from './orientacao.ts'
 import { ambiente, type CorDaAgua, type Luz } from './ambiente.ts'
 import { agua, cerco, criarFundo, criarPele, criarReflexo, criarTraco, molhar } from './pintura.ts'
@@ -15,8 +17,12 @@ const GIRO_INICIAL = -0.42
 const MEIO = 0.64
 /** Onde o olho fica: fração do comprimento, e altura dentro da seção. */
 const OLHO = { u: 0.115, z: 0.32 }
+/** No recolhimento, a câmera sobe até aqui para mostrar o nado. */
+const DO_ALTO = 0.95
+/** E a isca corre um pouco de viés, para a linha passar por baixo do texto. */
+const VIES = 0.26
 
-interface Presa { pitao: T.Mesh; pendente: T.Group; malha: T.Mesh; x: Mola; z: Mola; antes: T.Vector3 | null; atras: number }
+interface Presa { parte: number; pitao: T.Mesh; pendente: T.Group; malha: T.Mesh; x: Mola; z: Mola; antes: T.Vector3 | null; atras: number }
 
 export class Cena {
   private gl: T.WebGLRenderer
@@ -25,7 +31,8 @@ export class Cena {
   /** Gira com o arraste; dentro dele a vertical é sempre a da água. */
   private mesa = new T.Group()
   private corpo = new T.Group()
-  private casco = criarCasco()
+  /** Uma por parte do corpo, cada uma presa na anterior. A primeira é o próprio `corpo`. */
+  private elos: { grupo: T.Group; casco: ReturnType<typeof criarCasco>; malha: T.Mesh; olhais: T.Mesh[]; matriz: T.Matrix4 }[] = []
   private pele = criarPele()
   private reflexo: T.WebGLRenderTarget
   private luz: Luz = 'dia'
@@ -47,6 +54,12 @@ export class Cena {
   private pesos: T.Mesh[] = []
   private arco = new T.Mesh(new T.BufferGeometry(), criarTraco())
   private rotulo = document.createElement('span')
+  private corrente = criarCorrente()
+  /** Em m/s: a escolhida e a do momento. `quanto` vai de 0, parada, a 1, recolhendo. */
+  private puxada = { alvo: 0, agora: 0, quanto: 0, inclinacao: 0, varre: 40, segue: 0 }
+  private nado: Nado | null = null
+  /** Orientação da isca sem o balanço do nado. */
+  private reta = new T.Quaternion()
 
   private projeto: Projeto | null = null
   private resultado: Extract<Resultado, { postura: unknown }> | null = null
@@ -75,12 +88,10 @@ export class Cena {
     this.sol.position.set(-70, 130, 90)
     this.cena.add(this.sol, this.claridade, this.lanterna, this.lanterna.target, criarFundo(), this.mesa)
     this.iluminar(1)
-    this.mesa.add(this.corpo, this.arco)
+    this.mesa.add(this.corpo, this.arco, this.corrente.grupo)
+    // Primeiro sobe a câmera, depois gira a isca.
+    this.mesa.rotation.order = 'XYZ'
     this.arco.frustumCulled = false
-    const casco = new T.Mesh(this.casco.geometria, this.pele.material)
-    casco.frustumCulled = false
-    casco.renderOrder = 2
-    this.corpo.add(casco)
     this.criarOlhos()
 
     const tela = this.gl.domElement
@@ -100,7 +111,8 @@ export class Cena {
   mostrar(p: Projeto) {
     if (p === this.projeto) return
     const forma = p.isca.forma
-    if (forma !== this.projeto?.isca.forma) this.casco.moldar(forma)
+    if (forma !== this.projeto?.isca.forma) this.dividir(forma)
+    if (p.isca !== this.projeto?.isca && this.nado) this.nado = criarNado(p.isca, this.nado)
     this.pele.pintar(p.pintura, p.acabamento, forma)
     this.projeto = p
     this.porOlhos()
@@ -119,6 +131,13 @@ export class Cena {
     this.luz = luz
     this.ambiente = ambiente(cor, luz)
     this.refazerReflexo()
+  }
+
+  /** `velocidade` em m/s; zero volta a isca ao repouso. `medido` ajusta o enquadramento e a inclinação. */
+  recolher(velocidade: number, medido: { inclinacao: number; varre: number; nariz: number } | null) {
+    this.puxada.alvo = velocidade
+    if (medido) { this.puxada.inclinacao = medido.inclinacao; this.puxada.varre = Math.max(medido.varre, medido.nariz) }
+    this.acordar()
   }
 
   porDentro(sim: boolean) {
@@ -156,6 +175,30 @@ export class Cena {
     this.escala.x = 0
     if (this.quadro !== -1) this.pintarQuadro(0)
     this.acordar()
+  }
+
+  private dividir(f: Projeto['isca']['forma']) {
+    const n = partes(f)
+    while (this.elos.length < n) {
+      const grupo = this.elos.length ? new T.Group() : this.corpo
+      const casco = this.elos.length ? criarCasco(ANEIS / 2) : criarCasco(), malha = new T.Mesh(casco.geometria, this.pele.material)
+      malha.frustumCulled = false
+      malha.renderOrder = 2
+      const olhais = this.elos.length ? [1, -1].map(() => new T.Mesh(this.formas.pitao, this.aco)) : []
+      this.elos.at(-1)?.grupo.add(grupo)
+      grupo.add(malha, ...olhais)
+      this.elos.push({ grupo, casco, malha, olhais, matriz: new T.Matrix4() })
+    }
+    this.elos.forEach((elo, k) => {
+      if (k) elo.grupo.visible = k < n
+      if (k >= n) return
+      elo.casco.moldar(f, k)
+      elo.olhais.forEach((o, i) => {
+        const c = f.cortes![k - 1]
+        o.position.set(c * f.comprimento - 0.6, 0, (i ? -1 : 1) * alturaDosOlhais(f, c))
+        o.quaternion.setFromUnitVectors(Y, new T.Vector3(-1, 0, 0))
+      })
+    })
   }
 
   private criarOlhos() {
@@ -203,7 +246,7 @@ export class Cena {
     this.pesos.forEach((m, i) => {
       const p = internos[i]
       m.visible = !!p
-      if (p) { m.position.set(...p.posicao); m.scale.setScalar(p.diametro / 2) }
+      if (p) { this.elos[parteDe(f, p.posicao[0])].grupo.add(m); m.position.set(...p.posicao); m.scale.setScalar(p.diametro / 2) }
     })
 
     const presas = pecas.filter((p) => p.tipo === 'pendurado')
@@ -212,9 +255,8 @@ export class Cena {
       const pendente = new T.Group()
       const malha = new T.Mesh(this.formas.garateia, this.aco)
       pendente.add(malha)
-      this.corpo.add(pitao)
       this.mesa.add(pendente)
-      this.presas.push({ pitao, pendente, malha, x: { x: 0, v: 0 }, z: { x: 0, v: 0 }, antes: null, atras: 1 })
+      this.presas.push({ parte: 0, pitao, pendente, malha, x: { x: 0, v: 0 }, z: { x: 0, v: 0 }, antes: null, atras: 1 })
     }
     this.presas.forEach((presa, i) => {
       const p = presas[i]
@@ -222,6 +264,8 @@ export class Cena {
       if (!p) { presa.antes = null; return }
       const [x, , z] = p.posicao
       const naPonta = x < 0.03 * f.comprimento || x > 0.97 * f.comprimento
+      presa.parte = parteDe(f, x)
+      this.elos[presa.parte].grupo.add(presa.pitao)
       presa.pitao.position.set(...p.posicao)
       presa.pitao.quaternion.setFromUnitVectors(Y, naPonta ? new T.Vector3(x < f.comprimento / 2 ? -1 : 1, 0, 0) : new T.Vector3(0, 0, Math.sign(z)))
       presa.malha.geometry = this.formas[p.modelo]
@@ -332,18 +376,27 @@ export class Cena {
     const calmo = this.calmo.matches
     const fundo = r !== null && r.estado !== 'boia'
 
-    const linha = fundo ? (celular ? 0.27 : 0.17) : celular ? 0.42 : 0.38
+    const u = this.puxada, puxando = u.alvo > 0
+    u.agora = calmo ? u.alvo : u.agora + (u.alvo - u.agora) * (1 - Math.exp(-3 * dt))
+    u.quanto = calmo ? +puxando : u.quanto + (+puxando - u.quanto) * (1 - Math.exp(-3.5 * dt))
+    if (Math.abs(u.quanto - +puxando) < 0.004) u.quanto = +puxando
+
+    // Recolhendo, a superfície sai por cima da tela.
+    const linhaParada = fundo ? (celular ? 0.27 : 0.17) : celular ? 0.42 : 0.38, linha = puxando ? -0.12 : linhaParada
     this.linha = calmo ? { x: linha, v: 0 } : passoMola(this.linha, linha, dt, 0.8, 0.95)
     // Embaixo ficam os botões, ou o texto no celular.
-    const livre = h * (1 - linha) - (celular ? 96 : 54)
+    const livre = h * (1 - linhaParada) - (celular ? 96 : 54)
     const inclinada = r?.postura.tipo === 'definida' && r.postura.inclinacao ? Math.abs(Math.sin((r.postura.inclinacao * Math.PI) / 180)) : 0
     const metade = (f.comprimento * inclinada + f.altura * Math.sqrt(1 - inclinada ** 2)) / 2
     // Fundura do centro da isca que boia, em mm.
     const centro = r?.estado === 'boia' && r.postura.tipo === 'definida' ? r.postura.nivel! - r.postura.cima[0] * (f.comprimento / 2) : 0
-    const px = Math.min(
-      w / (celular ? 118 : 200), (w * (celular ? 0.8 : 0.52)) / f.comprimento,
-      ...(fundo ? [(livre * 0.92) / (2 * metade + 24)] : [livre / (centro + metade + 22), (h * linha - (celular ? 84 : 44)) / Math.max(1, metade - centro + 4)]),
-    )
+    // Entre o cabeçalho e os botões, onde a isca recolhida corre.
+    const [teto, chao] = celular ? [98, h - 110] : [96, h - 58]
+    // Nas curvas muito largas a isca ficaria pequena demais: ali a câmera anda de lado com ela.
+    const faixa = Math.min(u.varre, 0.9 * f.comprimento)
+    const maior = Math.min(w / (celular ? 118 : 200), (w * (celular ? 0.8 : 0.52)) / f.comprimento)
+    const pxParada = Math.min(maior, ...(fundo ? [(livre * 0.92) / (2 * metade + 24)] : [livre / (centro + metade + 22), (h * linhaParada - (celular ? 84 : 44)) / Math.max(1, metade - centro + 4)]))
+    const px = puxando ? Math.min(maior, (chao - teto) / ((faixa + f.largura) * Math.sin(DO_ALTO) + (f.altura + 20) * Math.cos(DO_ALTO))) : pxParada
     this.escala = calmo || !this.escala.x ? { x: px, v: 0 } : passoMola(this.escala, px, dt, 1, 0.95)
     const e = this.escala.x
     const c = this.camera
@@ -358,18 +411,35 @@ export class Cena {
     // Sem resultado ainda, espera acima da água.
     let alvo: Alvo = { cima: this.estado.cima, nivel: this.estado.nivel.x }
     if (r) {
-      const cima = r.postura.tipo === 'definida' ? r.postura.cima : this.estado.cima
-      const nivel = r.estado === 'boia' ? centro : (livre / px) * (r.estado === 'afunda' ? 0.48 : 0.4)
-      alvo = { cima, nivel }
-      this.estado = calmo ? { cima, velCima: [0, 0, 0], nivel: { x: nivel, v: 0 } } : passoCorpo(this.estado, alvo, dt)
+      const parada = r.postura.tipo === 'definida' ? r.postura.cima : this.estado.cima
+      const nivel = r.estado === 'boia' ? centro : (livre / pxParada) * (r.estado === 'afunda' ? 0.48 : 0.4)
+      const a = (u.inclinacao * Math.PI) / 180
+      alvo = { cima: puxando ? [-Math.sin(a), 0, Math.cos(a)] : parada, nivel }
+      this.estado = calmo ? { cima: alvo.cima, velCima: [0, 0, 0], nivel: { x: nivel, v: 0 } } : passoCorpo(this.estado, alvo, dt)
+      if (u.quanto > 0) {
+        // Na tela, a isca vai direto de um lugar ao outro; é a superfície que sobe ou vem até ela.
+        const y0 = linhaParada * h + nivel * pxParada, y = y0 + ((teto + chao) / 2 - y0) * u.quanto
+        alvo.nivel = (y - this.linha.x * h) / e
+        this.estado.nivel = { x: alvo.nivel, v: 0 }
+      }
     }
+    if (u.quanto > 0 && !calmo) (this.nado ??= criarNado(this.projeto.isca)).passo(dt, u.agora)
+    else this.nado = null
+    const desvio = u.quanto * (this.nado?.lado ?? 0), meia = 0.55 * faixa
+    u.segue = Math.max(desvio - meia, Math.min(desvio + meia, u.segue * Math.exp(-0.4 * dt)))
     this.posicionar(calmo ? 1 : 1 - Math.exp(-4 * dt))
 
     if (this.giro.dedo === null) {
       this.giro.angulo += (this.giro.v * (1 - Math.exp(-3 * dt))) / 3
       this.giro.v *= Math.exp(-3 * dt)
     } else if (dt > 0) this.giro.v *= Math.exp(-6 * dt)
-    this.mesa.rotation.y = this.giro.angulo
+    this.mesa.rotation.set(DO_ALTO * u.quanto, this.giro.angulo + ((celular ? 0 : VIES) - GIRO_INICIAL) * u.quanto, 0)
+    // Gira em torno da isca, e não do ponto da superfície acima dela.
+    const centroDaIsca = new T.Vector3(0, -this.estado.nivel.x, 0)
+    this.mesa.position.copy(centroDaIsca).sub(centroDaIsca.clone().applyEuler(this.mesa.rotation)).add(new T.Vector3(0, 0, u.segue).applyEuler(this.mesa.rotation))
+    this.mesa.updateMatrixWorld()
+    const ultimo = this.elos[partes(f) - 1]
+    this.corrente.andar(calmo ? 0 : dt, calmo ? 0 : u.quanto, 1000 * u.agora, this.corpo.position.clone(), new T.Vector3(f.comprimento, 0, 0).applyMatrix4(ultimo.matriz), c.right - c.left)
 
     this.dentro = calmo ? { x: this.querDentro, v: 0 } : passoMola(this.dentro, this.querDentro, dt, 1.6, 0.95)
     this.pele.porDentro(Math.max(0, Math.min(1, this.dentro.x)))
@@ -383,16 +453,30 @@ export class Cena {
     this.desenharArco(e)
     this.gl.render(this.cena, c)
 
-    return mudando || apontando || this.giro.dedo !== null || Math.abs(this.giro.v) > 0.01 || balanco || agua.uOnda.value > 0.01 ||
+    return (!calmo && u.quanto > 0) || mudando || apontando || this.giro.dedo !== null || Math.abs(this.giro.v) > 0.01 || balanco || agua.uOnda.value > 0.01 ||
       !parado(this.estado, alvo) || this.torto > 0.002 ||
       Math.abs(this.linha.x - linha) > 2e-4 || Math.abs(this.escala.x - px) > 1e-3 * px || Math.abs(this.dentro.x - this.querDentro) > 0.002
   }
 
   private posicionar(quanto: number) {
-    this.torto = orientar(this.corpo.quaternion, this.estado.cima, quanto)
-    const centro = new T.Vector3(this.projeto!.isca.forma.comprimento / 2, 0, 0).applyQuaternion(this.corpo.quaternion)
-    this.corpo.position.set(-centro.x, -centro.y - this.estado.nivel.x, -centro.z)
+    const f = this.projeto!.isca.forma
+    this.torto = orientar(this.reta, this.estado.cima, quanto)
+    const centro = new T.Vector3(f.comprimento / 2, 0, 0).applyQuaternion(this.reta)
+    // O nado gira cada parte em torno do nariz ou do pino da frente dela.
+    const forca = this.puxada.quanto, angulos = this.nado?.angulos ?? []
+    this.corpo.position.set(-centro.x, -centro.y - this.estado.nivel.x, -centro.z - forca * (this.nado?.lado ?? 0))
+    this.corpo.quaternion.setFromAxisAngle(Y, forca * (angulos[0] ?? 0)).multiply(this.reta)
     this.corpo.updateMatrix()
+    this.elos.forEach(({ grupo, matriz }, k) => {
+      if (!k) { matriz.copy(grupo.matrix); return }
+      if (k >= partes(f)) return
+      const dobra = forca * Math.max(-LIMITE, Math.min(LIMITE, (angulos[k] ?? 0) - (angulos[k - 1] ?? 0)))
+      const pino = f.cortes![k - 1] * f.comprimento - VAO.pino
+      grupo.rotation.z = dobra
+      grupo.position.set(pino * (1 - Math.cos(dobra)), -pino * Math.sin(dobra), 0)
+      grupo.updateMatrix()
+      matriz.multiplyMatrices(this.elos[k - 1].matriz, grupo.matrix)
+    })
   }
 
   /** Prende cada peça no pitão; ela pende para baixo e atrasa com o movimento. */
@@ -400,10 +484,10 @@ export class Cena {
     let mexendo = false
     for (const p of this.presas) {
       if (!p.pendente.visible) continue
-      const laco = new T.Vector3(0, 2.3, 0).applyQuaternion(p.pitao.quaternion).add(p.pitao.position).applyMatrix4(this.corpo.matrix)
+      const laco = new T.Vector3(0, 2.3, 0).applyQuaternion(p.pitao.quaternion).add(p.pitao.position).applyMatrix4(this.elos[p.parte].matriz)
       if (dt > 0 && p.antes && !calmo) {
         const v = laco.clone().sub(p.antes).divideScalar(dt)
-        p.x = passoGarateia(p.x, v.x, dt)
+        p.x = passoGarateia(p.x, v.x - 1000 * this.puxada.agora, dt)
         p.z = passoGarateia(p.z, v.z - this.giro.v * laco.x, dt)
       } else if (calmo) { p.x = { x: 0, v: 0 }; p.z = { x: 0, v: 0 } }
       p.antes = laco
@@ -421,7 +505,7 @@ export class Cena {
     const nariz = new T.Vector3(-1, 0, 0).applyQuaternion(this.corpo.quaternion)
     const angulo = Math.asin(Math.max(-1, Math.min(1, nariz.y)))
     const graus = (angulo * 180) / Math.PI
-    const mostra = this.resultado?.postura.tipo === 'definida' && Math.abs(graus) >= 1.5
+    const mostra = this.puxada.quanto === 0 && this.resultado?.postura.tipo === 'definida' && Math.abs(graus) >= 1.5
     this.arco.visible = mostra
     this.rotulo.hidden = !mostra
     if (!mostra) return

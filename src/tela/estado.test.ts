@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { EXEMPLOS } from '../exemplos.ts'
+import { simular } from '../simular.ts'
 import { iniciar, reduzir, type Acao, type Estado } from './estado.ts'
 
 const aplicar = (e: Estado, ...acoes: Acao[]) => acoes.reduce(reduzir, e)
@@ -113,4 +114,21 @@ test('trocar o acabamento é um passo que se desfaz', () => {
   const e = reduzir(inicio(), { tipo: 'acabamento', acabamento: 'holografica' })
   expect(e.atual.acabamento).toBe('holografica')
   expect(reduzir(e, { tipo: 'desfazer' }).atual.acabamento).toBe('verniz')
+})
+
+test.each(Object.entries(EXEMPLOS).flatMap(([nome, isca]) => ([2, 3] as const).map((n) => [nome, n, isca] as const)))('%s em %s partes: as articulações acham lugar longe das peças', (_, quantas, isca) => {
+  const e = aplicar(iniciar({ isca, pintura: 'osso', acabamento: 'verniz' }), { tipo: 'partes', quantas })
+  expect(e.atual.isca.forma.cortes).toHaveLength(quantas - 1)
+  expect(simular(e.atual.isca).estado).not.toBe('erro')
+  const inteira = aplicar(e, { tipo: 'partes', quantas: 1 })
+  expect(inteira.atual.isca.forma).not.toHaveProperty('cortes')
+  expect(aplicar(inteira, { tipo: 'desfazer' }).atual).toEqual(e.atual)
+})
+
+test('articulação puxada para em cima da outra ou para a ponta fica no limite', () => {
+  const e = aplicar(inicio(), { tipo: 'partes', quantas: 3 })
+  const [, segunda] = e.atual.isca.forma.cortes!
+  expect(aplicar(e, { tipo: 'mover-corte', indice: 0, lugar: 0.99 }).atual.isca.forma.cortes![0]).toBeCloseTo(segunda - 0.18, 9)
+  expect(aplicar(e, { tipo: 'mover-corte', indice: 0, lugar: -1 }).atual.isca.forma.cortes![0]).toBe(0.2)
+  expect(aplicar(e, { tipo: 'mover-corte', indice: 1, lugar: 2 }).atual.isca.forma.cortes![1]).toBe(0.8)
 })

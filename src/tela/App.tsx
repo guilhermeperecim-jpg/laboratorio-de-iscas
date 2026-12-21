@@ -2,22 +2,26 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSPrope
 import { EXEMPLOS } from '../exemplos.ts'
 import { MAX_PECAS, type Acabamento, type Pintura, type Projeto } from '../projeto/formato.ts'
 import type { Isca, Resultado } from '../simular.ts'
+import { partes } from '../forma/malha.ts'
 import { Arquivo, type Falha, type Recado } from './Arquivo.tsx'
 import { AGUAS, ambiente, type Cor, type CorDaAgua, type Luz } from './cena/ambiente.ts'
 import { Cena } from './cena/cena.ts'
 import { Corpo, Material, PecaEscolhida } from './Controles.tsx'
 import { reduzir } from './estado.ts'
 import { comecar, useGuardar } from './guardar.ts'
-import { criarMotor } from './motor.ts'
+import { criarMotor, criarMotorDoNado } from './motor.ts'
 import { Prancha } from './Prancha.tsx'
 import { TEXTOS, type Lingua, type Textos } from './textos.ts'
-import { Veredito } from './Veredito.tsx'
+import { Veredito, type Nadando } from './Veredito.tsx'
 
 const ABERTURA: Record<keyof typeof EXEMPLOS, Projeto> = {
   boia: { isca: EXEMPLOS.boia, pintura: 'tucunare', acabamento: 'verniz' },
   suspensa: { isca: EXEMPLOS.suspensa, pintura: 'lambari', acabamento: 'verniz' },
   afunda: { isca: EXEMPLOS.afunda, pintura: 'osso', acabamento: 'verniz' },
+  articulada: { isca: EXEMPLOS.articulada, pintura: 'tucunare', acabamento: 'holografica' },
 }
+/** Em m/s, na ordem de `puxadas` nos textos. */
+const VELOCIDADES = [0, 0.3, 0.6, 1]
 const CHAVE_LINGUA = 'laboratorio-de-iscas:lingua'
 
 function linguaInicial(): Lingua {
@@ -45,14 +49,19 @@ export function App() {
   const [dentro, setDentro] = useState(false)
   const [corDaAgua, setCorDaAgua] = useState<CorDaAgua>('cha')
   const [luz, setLuz] = useState<Luz>('dia')
+  const [velocidade, setVelocidade] = useState(0)
+  const [nado, setNado] = useState<Nadando | null>(null)
   const motor = useRef<ReturnType<typeof criarMotor>>(null)
+  const motorDoNado = useRef<ReturnType<typeof criarMotorDoNado>>(null)
   const { isca, pintura, acabamento } = estado.atual
 
   useEffect(() => {
     motor.current = criarMotor((r, i) => setCalculado({ r, isca: i }))
-    return () => motor.current?.fechar()
+    motorDoNado.current = criarMotorDoNado((n, p) => n && setNado({ ...n, velocidade: p.velocidade, comprimento: p.isca.forma.comprimento, partes: partes(p.isca.forma) }))
+    return () => { motor.current?.fechar(); motorDoNado.current?.fechar() }
   }, [])
   useEffect(() => { motor.current?.pedir(isca) }, [isca])
+  useEffect(() => { if (velocidade) motorDoNado.current?.pedir({ isca, velocidade }) }, [isca, velocidade])
   useGuardar(estado.atual, () => { setNaoGuarda(true); setRecado('nao-guarda') })
   // O leitor de tela só fala o que muda depois de a página aparecer.
   useEffect(() => setRecado(inicio.aviso), [inicio])
@@ -100,7 +109,7 @@ export function App() {
 
   return (
     <>
-      <Palco t={t} projeto={estado.atual} resultado={r} dentro={dentro} corDaAgua={corDaAgua} luz={luz} sem3D={sem3D} mudar3D={setSem3D} falando={estado.gesto === 'nenhum'}>
+      <Palco t={t} projeto={estado.atual} resultado={r} dentro={dentro} corDaAgua={corDaAgua} luz={luz} velocidade={velocidade} nado={velocidade ? nado : null} sem3D={sem3D} mudar3D={setSem3D} falando={estado.gesto === 'nenhum'}>
         <header>
           <strong>{t.titulo}</strong>
           <div role="group" aria-label={t.exemplos} className="exemplos">
@@ -111,13 +120,26 @@ export function App() {
           <div>
             <button type="button" aria-label={t.desfazer} title={t.desfazer} disabled={!estado.passado.length} onClick={() => agir({ tipo: 'desfazer' })}><Volta /></button>
             <button type="button" aria-label={t.refazer} title={t.refazer} disabled={!estado.futuro.length} onClick={() => agir({ tipo: 'refazer' })}><Volta espelhada /></button>
-            <button type="button" onClick={trocarLingua}>{t.outraLingua}</button>
+            <button type="button" className="lingua" aria-label={t.outraLingua} onClick={trocarLingua}><span>{t.outraLingua}</span><span>{lingua === 'pt' ? 'EN' : 'PT'}</span></button>
           </div>
           <button type="button" className="principal" aria-label={t.salvarImprimir} onClick={() => { setRecado(null); setPainel(true) }}>
             {t.salvar}<span>&nbsp;{t.eImprimir}</span>
           </button>
         </header>
       </Palco>
+
+      <div className="puxada">
+        <fieldset className="opcoes" aria-label={t.partes}>
+          {t.quantasPartes.map((nome, i) => (
+            <label key={i}><input type="radio" name="partes" checked={(isca.forma.cortes?.length ?? 0) === i} onChange={() => agir({ tipo: 'partes', quantas: (i + 1) as 1 | 2 | 3 })} />{nome}</label>
+          ))}
+        </fieldset>
+        <fieldset className="opcoes" aria-label={t.puxada}>
+          {VELOCIDADES.map((v, i) => (
+            <label key={v}><input type="radio" name="puxada" checked={velocidade === v} onChange={() => setVelocidade(v)} />{t.puxadas[i]}</label>
+          ))}
+        </fieldset>
+      </div>
 
       {!sem3D && <div className="aparencia">
         <fieldset className="aguas" aria-label={t.corDaAgua}>
@@ -180,10 +202,10 @@ export function App() {
   )
 }
 
-interface PalcoProps { t: Textos; projeto: Projeto; resultado: Resultado | null; dentro: boolean; corDaAgua: CorDaAgua; luz: Luz; sem3D: boolean; mudar3D: (sem: boolean) => void; falando: boolean; children: ReactNode }
+interface PalcoProps { t: Textos; projeto: Projeto; resultado: Resultado | null; dentro: boolean; corDaAgua: CorDaAgua; luz: Luz; velocidade: number; nado: Nadando | null; sem3D: boolean; mudar3D: (sem: boolean) => void; falando: boolean; children: ReactNode }
 
 /** Junta a cena 3D, que tem laço próprio, com os textos por cima dela. */
-function Palco({ t, projeto, resultado, dentro, corDaAgua, luz, sem3D, mudar3D, falando, children }: PalcoProps) {
+function Palco({ t, projeto, resultado, dentro, corDaAgua, luz, velocidade, nado, sem3D, mudar3D, falando, children }: PalcoProps) {
   const caixa = useRef<HTMLDivElement>(null)
   const cena = useRef<Cena | null>(null)
 
@@ -206,6 +228,7 @@ function Palco({ t, projeto, resultado, dentro, corDaAgua, luz, sem3D, mudar3D, 
   useLayoutEffect(() => { if (resultado) cena.current?.assentar(resultado) }, [resultado])
   useLayoutEffect(() => cena.current?.porDentro(dentro), [dentro])
   useLayoutEffect(() => cena.current?.cercar(corDaAgua, luz), [corDaAgua, luz])
+  useLayoutEffect(() => cena.current?.recolher(velocidade, nado), [velocidade, nado])
 
   // Com erro, os textos ficam onde estavam: a isca também não sai do lugar.
   const lugar = useRef('boia')
@@ -221,11 +244,11 @@ function Palco({ t, projeto, resultado, dentro, corDaAgua, luz, sem3D, mudar3D, 
   // Sem 3D, o fundo é um degradê do CSS com estas mesmas cores.
   const cores = ambiente(corDaAgua, luz)
   return (
-    <section id="palco" data-estado={lugar.current} data-luz={luz}
+    <section id="palco" data-estado={nado ? 'puxada' : lugar.current} data-luz={luz}
       style={{ '--ceu': css(cores.ceuAlto), '--rio': css(cores.raso), '--fundo': css(cores.fundo) } as CSSProperties}>
       <div id="cena" ref={caixa} tabIndex={sem3D ? undefined : 0} role="img" aria-label={t.cena} onKeyDown={girar} />
       {children}
-      <Veredito t={t} resultado={resultado} falando={falando} />
+      <Veredito t={t} resultado={resultado} nadando={nado} falando={falando} />
       {sem3D && <p className="sem-3d" role="status">{t.sem3D}</p>}
     </section>
   )

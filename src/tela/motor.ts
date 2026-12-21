@@ -1,40 +1,49 @@
 import type { Isca, Resultado } from '../simular.ts'
+import type { NadoMedido } from '../fisica/nado.ts'
 
 const abrirWorker = () => new Worker(new URL('./motor.worker.ts', import.meta.url), { type: 'module' })
 
 /** Uma conta por vez; enquanto ela roda, só o pedido mais novo fica esperando. */
-export function criarMotor(aoResponder: (r: Resultado, isca: Isca) => void, abrir: () => Worker = abrirWorker) {
-  let worker: Worker | null = null
-  let calculando: Isca | null = null
-  let esperando: Isca | null = null
+export const criarMotor = (aoResponder: (r: Resultado, isca: Isca) => void, abrir: () => Worker = abrirWorker) =>
+  criarFila<Isca, Resultado>(aoResponder, abrir, { estado: 'erro', motivo: 'nao-convergiu' })
 
-  function enviar(isca: Isca) {
-    calculando = isca
+export interface Puxada { isca: Isca; velocidade: number }
+/** null: a isca não tem conta, então também não tem nado. */
+export const criarMotorDoNado = (aoResponder: (r: NadoMedido | null, p: Puxada) => void) =>
+  criarFila<Puxada, NadoMedido | null>(aoResponder, () => new Worker(new URL('./nado.worker.ts', import.meta.url), { type: 'module' }), null)
+
+function criarFila<P, R>(aoResponder: (r: R, pedido: P) => void, abrir: () => Worker, falhou: R) {
+  let worker: Worker | null = null
+  let calculando: P | null = null
+  let esperando: P | null = null
+
+  function enviar(pedido: P) {
+    calculando = pedido
     if (!worker) {
       worker = abrir()
-      worker.onmessage = (e: MessageEvent<Resultado>) => entregar(e.data)
+      worker.onmessage = (e: MessageEvent<R>) => entregar(e.data)
       worker.onerror = () => {
         worker?.terminate()
         worker = null
-        entregar({ estado: 'erro', motivo: 'nao-convergiu' })
+        entregar(falhou)
       }
     }
-    worker.postMessage(isca)
+    worker.postMessage(pedido)
   }
 
-  function entregar(r: Resultado) {
-    const isca = calculando
+  function entregar(r: R) {
+    const pedido = calculando
     const proxima = esperando
     calculando = esperando = null
-    if (!isca) return
+    if (!pedido) return
     if (proxima) enviar(proxima)
-    aoResponder(r, isca)
+    aoResponder(r, pedido)
   }
 
   return {
-    pedir(isca: Isca) {
-      if (calculando) esperando = isca
-      else enviar(isca)
+    pedir(pedido: P) {
+      if (calculando) esperando = pedido
+      else enviar(pedido)
     },
     fechar() {
       calculando = esperando = null

@@ -238,7 +238,7 @@ test('pelo teclado, a argola vai ao dorso, e segurar a seta é um passo só', as
 
 test('chumbo com problema é marcado sem depender da cor', async ({ page }) => {
   await puxar(page, peca(page, /^Chumbo/), 45 * (await escala(page)), 0)
-  await expect(page.locator('#veredito')).toContainText('marcado com “!”')
+  await expect(page.locator('#veredito')).toContainText('marcada com “!”')
   await expect(peca(page, /^Chumbo.*fora do lugar/)).toContainText('!')
 })
 
@@ -254,7 +254,7 @@ test('no celular, dá para acertar tudo com o dedo e o foco nunca fica escondido
     const palco = document.getElementById('palco')!
     return !palco.contains(e) && getComputedStyle(palco).position === 'sticky' && e.getBoundingClientRect().top < palco.getBoundingClientRect().bottom - 1 ? e.outerHTML.slice(0, 80) : null
   })
-  await page.locator('summary').focus()
+  await page.locator('main summary').focus()
   for (let i = 0; i < 30; i++) {
     await page.keyboard.press('Shift+Tab')
     expect(await escondidos()).toBeNull()

@@ -30,8 +30,8 @@ test.each(['boia', 'suspensa', 'afunda'] as const)('exemplo %s cai no estado que
   expect(Math.abs(r.postura.rolagem!)).toBeLessThan(5)
 })
 
-test('os exemplos são três corpos diferentes', () => {
-  expect(new Set(Object.values(EXEMPLOS).map((e) => JSON.stringify(e.forma))).size).toBe(3)
+test('os exemplos são corpos diferentes', () => {
+  expect(new Set(Object.values(EXEMPLOS).map((e) => JSON.stringify(e.forma))).size).toBe(Object.keys(EXEMPLOS).length)
 })
 
 test('devolve os dois centros que explicam a posição', () => {
@@ -153,3 +153,22 @@ test('300 iscas válidas sorteadas: sempre termina, sem NaN', () => {
   }
   expect(estados.has('boia') && estados.has('afunda')).toBe(true)
 }, 30_000)
+
+const cortada = (isca: Isca, cortes: number[]): Isca => ({ ...isca, forma: { ...isca.forma, cortes } })
+const limpa: Isca = { ...EXEMPLOS.boia, pecas: [] }
+
+test('a articulação tira volume e soma aço, e o corpo pesado na balança já conta o aço', () => {
+  const [inteira, duas] = [limpa, cortada(limpa, [0.5])].map((i) => simular(i))
+  if (inteira.estado === 'erro' || duas.estado === 'erro') throw new Error('não calculou')
+  expect(duas.faltaParaSuspensa).toBeLessThan(inteira.faltaParaSuspensa - 0.5)
+  const pesada = simular({ ...cortada(limpa, [0.5]), corpo: { tipo: 'medido', massa: 9 } })
+  expect(pesada).toMatchObject({ massa: 9 })
+})
+
+test.each([['chumbo', chumbo(1, [55, 0, 0])], ['garateia', garateia(1, [55, 0, -9])]])('%s em cima da articulação não cabe', (_, peca) => {
+  expect(simular(cortada({ ...limpa, pecas: [peca] }, [0.5]))).toEqual({ estado: 'erro', motivo: 'peso-fora-do-corpo', peca: 0 })
+})
+
+test.each([[[0.1]], [[0.6, 0.4]], [[0.4, 0.45]], [[NaN]], [[0.3, 0.5, 0.7]]])('cortes %j não valem', (cortes) => {
+  expect(simular(cortada(limpa, cortes))).toMatchObject({ motivo: 'medida-invalida' })
+})

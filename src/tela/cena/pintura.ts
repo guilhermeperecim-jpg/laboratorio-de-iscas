@@ -130,6 +130,8 @@ vec3 pintar(vec3 escama) {
   c = mix(c, vec3(0.9), uPrata * (0.35 + 0.65 * c.g));
   c *= 1.0 - 0.22 * escama.y;
   c *= 1.0 - 0.5 * (1.0 - macio(0.0, 0.7, abs(g))) * (1.0 - macio(0.72, 0.86, abs(v)));
+  // Nas faces da articulação, o anel vai fechando até o centro: ali é o plástico na sombra.
+  c *= 1.0 - 0.6 * (1.0 - macio(0.97, 0.995, length(vLugar.yz))) * step(0.03, u) * step(u, 0.97);
   float boca = abs(v + 0.12 + u * 1.6) * uMedidas.y;
   return c * (1.0 - 0.55 * (1.0 - macio(0.15, 0.45, boca)) * (1.0 - macio(0.035, 0.055, u)));
 }`

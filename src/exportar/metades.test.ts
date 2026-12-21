@@ -3,10 +3,11 @@ import { beforeAll, expect, test } from 'vitest'
 import { EXEMPLOS } from '../exemplos.ts'
 import { volumeTotal } from '../fisica/volume.ts'
 import type { Peca } from '../fisica/massa.ts'
-import { gerarMalha, type FormaCorpo } from '../forma/malha.ts'
-import { argola, chumbo, garateia } from '../pecas.ts'
+import { gerarMalha, partes, type FormaCorpo } from '../forma/malha.ts'
+import { argola, chumbo, ferragem, garateia } from '../pecas.ts'
 import type { Isca } from '../simular.ts'
-import { gerarImpressao, type Impressao } from './metades.ts'
+import { FOLGAS, OPCOES } from './folgas.ts'
+import { gerarImpressao, gerarTeste, type Impressao } from './metades.ts'
 
 let m: Awaited<ReturnType<typeof abrirManifold>>
 beforeAll(async () => { m = await abrirManifold(); m.setup() })
@@ -44,9 +45,15 @@ function pecasFechadas(tris: P[][]): P[][][] {
 }
 const volume = (tris: P[][]) => tris.reduce((s, [a, b, c]) =>
   s + (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6, 0)
+/** Furo do pino nas duas metades, com a boca alargada 0,4 mm. */
+const furoDoPino = (d: number) => {
+  const r = d / 2, boca = (Math.PI * 0.4 * ((r + 0.4) ** 2 + (r + 0.4) * r + r ** 2)) / 3 - Math.PI * 0.4 * r ** 2
+  return Math.PI * r ** 2 * 6 + 2 * boca
+}
 const faixa = (tris: P[][], e: 0 | 1 | 2) => { const v = tris.flat().map((p) => p[e]); return [v.reduce((a, b) => Math.min(a, b)), v.reduce((a, b) => Math.max(a, b))] }
 
-test.each(Object.entries(EXEMPLOS))('exemplo %s sai em duas metades fechadas, deitadas e separadas', (_, exemplo) => {
+const INTEIROS = Object.entries(EXEMPLOS).filter(([, e]) => !e.forma.cortes)
+test.each(INTEIROS)('exemplo %s sai em duas metades fechadas, deitadas e separadas', (_, exemplo) => {
   const metades = pecasFechadas(abrirStl(gerarImpressao(m, exemplo)))
   expect(metades).toHaveLength(2)
   for (const metade of metades) {
@@ -67,7 +74,8 @@ test('volume é o do corpo, menos as cavidades e os furos', () => {
   const pecas = [chumbo(3, [35, 0, -3]), chumbo(1, [65, 0, 0]), garateia(1, [50, 0, -12]), argola(0.15, [50, 0, 12])]
   const corpo = volumeTotal(gerarMalha(FORMA, 160, 128)).volume
   const cavidade = (p: Peca) => p.tipo === 'interno' ? (Math.PI / 6) * (p.diametro + 0.3) ** 3 : Math.PI * 0.6 ** 2 * 8
-  const esperado = corpo - pecas.reduce((s, p) => s + cavidade(p), 0)
+  // A conta só fecha se os pinos couberem inteiros, longe do resto.
+  const esperado = corpo - pecas.reduce((s, p) => s + cavidade(p), 0) - 2 * furoDoPino(FOLGAS.pino)
   const real = volume(abrirStl(gerarImpressao(m, isca(pecas))))
   // Metade do que os furos e as cavidades tiram já apareceria aqui.
   expect(Math.abs(real - esperado)).toBeLessThan(6)
@@ -100,20 +108,83 @@ test.each<[string, Isca, object]>([
   expect(gerarImpressao(m, i)).toEqual({ ok: false, ...esperado })
 })
 
+test.each(Object.entries(EXEMPLOS))('exemplo %s tem dois pinos, e a folga maior tira mais material', (_, exemplo) => {
+  const normal = gerarImpressao(m, exemplo)
+  expect(normal.ok && normal.pinos).toBe(2)
+  const largo = gerarImpressao(m, exemplo, { ...FOLGAS, pino: 2.4 })
+  expect(volume(abrirStl(normal)) - volume(abrirStl(largo))).toBeCloseTo(2 * partes(exemplo.forma) * (furoDoPino(2.4) - furoDoPino(FOLGAS.pino)), 0)
+})
+
+test('corpo fino demais para os pinos sai sem eles', () => {
+  const r = gerarImpressao(m, isca([], { largura: 8 }))
+  expect(r.ok && r.pinos).toBe(0)
+  expect(pecasFechadas(abrirStl(r))).toHaveLength(2)
+})
+
+test.each([[0.05], [2.4], [10]])('peça de teste para chumbo de %s g: duas metades fechadas, com as quatro folgas', (massa) => {
+  const stl = abrirStl(gerarTeste(m, isca([chumbo(massa, [50, 0, 0])])))
+  const metades = pecasFechadas(stl)
+  expect(metades).toHaveLength(2)
+  const [x0, x1] = faixa(stl, 0), [z0, z1] = faixa(stl, 2)
+  expect(z0).toBe(0)
+  expect(Math.max(x1 - x0)).toBeLessThan(70)
+  const [a, b] = metades.map((x) => faixa(x, 1))
+  const altura = a[1] - a[0]
+  expect(b[1] - b[0]).toBeCloseTo(altura, 3)
+  const d = Math.cbrt((6 * massa) / (Math.PI * 0.01134))
+  const vazios = OPCOES.pitao.reduce((s, v) => s + Math.PI * (v / 2) ** 2 * 8, 0) + OPCOES.pino.reduce((s, v) => s + furoDoPino(v), 0) +
+    OPCOES.chumbo.reduce((s, v) => s + (Math.PI / 6) * (d + v) ** 3, 0)
+  const cheio = (x1 - x0) * altura * 2 * z1
+  const canto = 4.5 * 2 * z1
+  expect(Math.abs(cheio - canto - vazios - volume(stl)) / vazios).toBeLessThan(0.02)
+})
+
+test('peça de teste de isca sem chumbo também sai', () => {
+  expect(gerarTeste(m, isca([])).ok).toBe(true)
+})
+
 test('40 iscas sorteadas: ou sai fechada, ou sai um motivo', () => {
   let semente = 11
   const s = (min: number, max: number) => { semente = (semente * 1103515245 + 12345) % 2 ** 31; return min + (semente / 2 ** 31) * (max - min) }
-  let prontas = 0
+  let prontas = 0, articuladas = 0
   for (let i = 0; i < 40; i++) {
-    const f: FormaCorpo = { comprimento: s(40, 200), altura: s(12, 40), largura: s(8, 40), pico: s(0.2, 0.8), nariz: s(0.5, 1.2), cauda: s(0.5, 1.2), ventre: s(0.3, 0.7) }
-    const r = gerarImpressao(m, isca([chumbo(s(0.2, 2), [f.pico * f.comprimento, 0, 0]), argola(0.15, [s(0, 0.029) * f.comprimento, 0, 0]), garateia(1, [f.comprimento, 0, 0])], f))
+    const f: FormaCorpo = { comprimento: s(40, 200), altura: s(12, 40), largura: s(8, 40), pico: s(0.2, 0.8), nariz: s(0.5, 1.2), cauda: s(0.5, 1.2), ventre: s(0.3, 0.7), cortes: [[], [0.45], [0.36, 0.66]][i % 3] }
+    const r = gerarImpressao(m, isca([chumbo(s(0.2, 2), [(i % 3 ? 0.2 : f.pico) * f.comprimento, 0, 0]), argola(0.15, [s(0, 0.029) * f.comprimento, 0, 0]), garateia(1, [f.comprimento, 0, 0])], f))
     if (r.ok) { prontas++; 
       const metades = pecasFechadas(abrirStl(r))
-      expect(metades).toHaveLength(2)
+      expect(metades).toHaveLength(2 * partes(f))
       const [inicio, fim] = faixa(metades.flat(), 0)
-      expect(Math.max(inicio, f.comprimento - fim)).toBeLessThan(1.2)
+      expect(Math.max(inicio, f.comprimento + 4 * (partes(f) - 1) - fim)).toBeLessThan(1.2)
+      if (i % 3) articuladas++
     }
     else expect(r.motivo).not.toBe('nao-gerou')
   }
   expect(prontas).toBeGreaterThan(5)
+  expect(articuladas).toBeGreaterThan(3)
 }, 60_000)
+
+test.each([[1, [0.5]], [2, [0.36, 0.66]]])('isca com %s articulação(ões): cada parte sai em duas metades, separada das outras', (n, cortes) => {
+  const r = gerarImpressao(m, isca([], { comprimento: 130, cortes }))
+  const metades = pecasFechadas(abrirStl(r))
+  expect(metades).toHaveLength(2 * (n + 1))
+  expect(r.ok && r.pinos).toBe(2)
+  for (const x of metades) expect(faixa(x, 2)[0]).toBeCloseTo(0, 6)
+  const lado = metades.filter((x) => faixa(x, 1)[0] > 0).map((x) => faixa(x, 0)).sort((a, b) => a[0] - b[0])
+  for (let i = 1; i < lado.length; i++) expect(lado[i][0] - lado[i - 1][1]).toBeGreaterThan(3)
+})
+
+test('o vazio de cada articulação é o que a conta da flutuação desconta', () => {
+  const f = { comprimento: 130, cortes: [0.5] }, forma = { ...FORMA, ...f }
+  const vazio = volumeTotal(gerarMalha(forma, 160, 128)).volume - 4 * furoDoPino(FOLGAS.pino) - volume(abrirStl(gerarImpressao(m, isca([], f))))
+  const [{ massa, volume: v }] = ferragem(forma, false)
+  expect(Math.abs(vazio - (massa / 0.00785 - v))).toBeLessThan(20)
+})
+
+test.each<[string, Isca, object]>([
+  ['corpo fino demais para a articulação', isca([], { largura: 8, cortes: [0.5] }), { motivo: 'articulacao-fina' }],
+  ['corpo baixo demais para a articulação', isca([], { altura: 8, largura: 14, cortes: [0.5] }), { motivo: 'articulacao-fina' }],
+  ['chumbo no caminho do olhal da articulação', isca([chumbo(1, [57, 0, 3])], { cortes: [0.5] }), { motivo: 'articulacao-perto', peca: 0 }],
+  ['garateia no caminho do olhal da articulação', isca([garateia(1, [54, 0, -12])], { cortes: [0.5] }), { motivo: 'articulacao-perto', peca: 0 }],
+])('bloqueia: %s', (_, i, esperado) => {
+  expect(gerarImpressao(m, i)).toEqual({ ok: false, ...esperado })
+})

@@ -48,3 +48,22 @@ test('dentroDoCorpo', () => {
   expect(dentroDoCorpo(ELIPSOIDE, [-1, 0, 0])).toBe(false)
   expect(dentroDoCorpo(ELIPSOIDE, [2, 0, 8])).toBe(false)
 })
+
+const ARTICULADA = { ...ELIPSOIDE, cortes: [0.35, 0.65] }
+
+test('o corpo articulado são partes fechadas, com um vão entre elas', () => {
+  const m = gerarMalha(ARTICULADA), arestas = new Map<string, number>()
+  for (let i = 0; i < m.indices.length; i += 3) for (let k = 0; k < 3; k++) {
+    const [a, b] = [m.indices[i + k], m.indices[i + ((k + 1) % 3)]]
+    arestas.set(`${a}>${b}`, (arestas.get(`${a}>${b}`) ?? 0) + 1)
+  }
+  for (const [chave, vezes] of arestas) { expect(vezes).toBe(1); expect(arestas.get(chave.split('>').reverse().join('>'))).toBe(1) }
+  for (let i = 0; i < m.posicoes.length; i += 3) for (const c of [35, 65]) expect(Math.abs(m.posicoes[i] - c)).toBeGreaterThan(0.39)
+  expect(limites(m, 0)).toEqual([0, 100])
+})
+
+test('dentro do vão não é dentro do corpo, e ele abre para os lados', () => {
+  expect(dentroDoCorpo(ARTICULADA, [35.2, 0, 0])).toBe(false)
+  expect(dentroDoCorpo(ARTICULADA, [36, 0, 0])).toBe(true)
+  expect(dentroDoCorpo(ARTICULADA, [36, 5, 0])).toBe(false)
+})

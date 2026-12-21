@@ -1,4 +1,5 @@
 // Fluidez de verdade: arrasta o comprimento por 10 s no Edge, com a tela já servida em localhost:5189.
+// Com `recolhendo`, a isca articulada nada na puxada mais rápida enquanto isso.
 import { chromium } from '@playwright/test'
 
 const METAS = { mexida: 8, quadro: 17, resultado: 50 }
@@ -6,22 +7,24 @@ const METAS = { mexida: 8, quadro: 17, resultado: 50 }
 const navegador = await chromium.launch({ channel: 'msedge', headless: false })
 const page = await navegador.newPage({ viewport: { width: 1366, height: 768 } })
 await page.addInitScript(() => {
-  const dados = { pedidos: [] as number[], respostas: [] as { mm: number; quando: number }[] }
+  const dados = { respostas: [] as { mm: number; quando: number }[] }
   Object.assign(window, { dados })
   const Original = Worker
   window.Worker = class extends Original {
-    constructor(...a: ConstructorParameters<typeof Worker>) {
-      super(...a)
-      this.addEventListener('message', () => dados.respostas.push({ mm: dados.pedidos.shift()!, quando: performance.now() }))
-    }
-    postMessage(isca: { forma: { comprimento: number } }) {
-      dados.pedidos.push(isca.forma.comprimento)
-      super.postMessage(isca)
+    postMessage(pedido: { forma?: { comprimento: number } }) {
+      const mm = pedido.forma?.comprimento
+      // O nado tem outro worker, e o pedido dele não traz a forma solta.
+      if (mm) this.addEventListener('message', () => dados.respostas.push({ mm, quando: performance.now() }), { once: true })
+      super.postMessage(pedido)
     }
   } as typeof Worker
 })
 await page.goto('http://localhost:5189')
 await page.waitForFunction(() => document.querySelector('#veredito h1')?.textContent)
+if (process.argv[2] === 'recolhendo') {
+  await page.getByRole('button', { name: /Articulada|Jointed/ }).click()
+  await page.getByText(/^(Rápido|Fast)$/).click()
+}
 await page.waitForTimeout(1500)
 
 const { placa, mexidas, quadros, esperas } = await page.evaluate(async () => {
