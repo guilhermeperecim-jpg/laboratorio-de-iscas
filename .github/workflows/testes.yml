@@ -22,8 +22,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - nome: celular
-            args: --project=celular
+          - nome: celular-1
+            args: --project=celular --shard=1/2 --workers=1
+          - nome: celular-2
+            args: --project=celular --shard=2/2 --workers=1
           - nome: computador-1
             args: --project=computador --shard=1/2 --workers=1
           - nome: computador-2
