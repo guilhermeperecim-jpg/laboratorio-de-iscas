@@ -163,7 +163,7 @@ export function Arquivo({ t, projeto, naoGuarda, aberto, fechar, recado, avisar,
         </div>
         <div className="partes">
           <section className="previa">
-            {pronto?.ok ? <Previa t={t} stl={pronto.stl} forma={projeto.isca.forma} />
+            {!aberto ? null : pronto?.ok ? <Previa t={t} stl={pronto.stl} forma={projeto.isca.forma} />
               : <p className="mesa">{pronto ? dizer(t, { isca: projeto.isca, motivo: pronto.motivo, peca: pronto.peca }) : t.preparando}</p>}
             <button type="button" className="principal" aria-disabled={gerando !== null} onClick={() => void imprimir('isca')}>{gerando === 'isca' ? t.gerando : t.baixarStl}</button>
           </section>
