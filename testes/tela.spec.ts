@@ -285,3 +285,15 @@ test('com 30 peças, os botões de adicionar desligam e dizem por quê', async (
   await expect(mais).toBeDisabled()
   await expect(page.getByText('Cabem até 30 peças')).toBeVisible()
 })
+
+test('“Ver por dentro” ligado continua legível com o mouse em cima', async ({ page }) => {
+  await page.goto('/')
+  const botao = page.getByRole('button', { name: 'Ver por dentro' })
+  const cores = () => botao.evaluate((b) => { const s = getComputedStyle(b); return `${s.color} em ${s.backgroundColor}` })
+  await botao.click()
+  await expect(botao).toHaveAttribute('aria-pressed', 'true')
+  await page.mouse.move(0, 0)
+  const longe = await cores()
+  await botao.hover()
+  expect(await cores()).toBe(longe)
+})

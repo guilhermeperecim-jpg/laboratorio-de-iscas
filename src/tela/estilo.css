@@ -68,7 +68,7 @@ header .lingua span + span { display: none; }
 .aparencia select { background: transparent; color: inherit; border-color: #fff6df99; }
 .aparencia option { background: #fff; color: var(--tinta); }
 .aparencia button { background: transparent; color: inherit; border-color: #fff6df99; }
-.aparencia button:hover:enabled { background: #ffffff20; border-color: var(--creme); }
+.aparencia button:hover:not([aria-pressed='true']) { background: #ffffff20; border-color: var(--creme); }
 .aparencia button[aria-pressed='true'] { background: var(--creme); color: var(--tinta); }
 .amostra { width: 26px; height: 14px; border-radius: 50%; border: 1px solid #fff6dfb0; }
 .amostra.tucunare { background: linear-gradient(#1c5a35 30%, #cfdc28 45% 62%, #f07a1c 80%); }

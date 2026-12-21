@@ -56,7 +56,7 @@ A isca recolhida é uma fila de partes rígidas, ligadas por pinos em pé e puxa
 
 **O balanço não é uma animação pronta.** Ele nasce dessas forças ou não aparece: nos exemplos, a isca inteira vai reta, a de duas partes faz curvas abertas e a de três nada mais fechado e mais rápido. A mesma conta move a cena e gera os números.
 
-Ela não é exata. Num [ensaio em tanque](https://repository.kulib.kyoto-u.ac.jp/server/api/core/bitstreams/03ea96f0-89ba-46fe-bf13-da96645dda3f/content), uma isca inteira, com a barbela retirada, ainda balançou de 8 a 20 graus; aqui ela aparece reta. As constantes de arrasto são valores usuais, não medidos nestas iscas. Por isso a tela chama o resultado de estimativa. Quatro partes ficaram de fora: o resultado mudava demais com pequenas trocas nas constantes.
+Ela não é exata. Num [ensaio em tanque](https://repository.kulib.kyoto-u.ac.jp/server/api/core/bitstreams/03ea96f0-89ba-46fe-bf13-da96645dda3f/content), uma isca inteira, com a barbela retirada, ainda balançou de 8 a 20 graus; aqui ela aparece reta. As constantes de arrasto são valores usuais, não medidos nestas iscas. Por isso a tela chama o resultado de estimativa. O limite é de três partes porque, com quatro, o resultado muda demais com pequenas trocas nas constantes.
 
 ### Como a visibilidade é estimada
 Cada água tem a sua transparência, medida em campo com o [disco de Secchi](https://pt.wikipedia.org/wiki/Disco_de_Secchi): a fundura em que ele some de vista. Dela sai quanto de cada cor atravessa 10 cm de água. À noite, a luz da lanterna faz esse caminho duas vezes e também acende a sujeira da água. A [barrenta](https://en.wikipedia.org/wiki/Whitewater_river_(river_type)) (40 cm) e a [limpa](https://en.wikipedia.org/wiki/Clearwater_river_(river_type)) (2,4 m) ficam dentro das faixas publicadas para rios da Amazônia; as outras três são estimativas.
@@ -70,9 +70,9 @@ Cada água tem a sua transparência, medida em campo com o [disco de Secchi](htt
 - Olho de peixe: a visibilidade é a de uma câmera a 10 cm, e cada rio muda com a época.
 - Garateia fora da água: quando a isca boia, as peças contam como submersas.
 
-## O que já foi conferido, e o que não foi
+## Precisão
 
-| | |
+| Conferência | Resultado |
 |---|---|
 | Volume de esfera e elipsoide contra a fórmula exata | erro de até 0,5% |
 | Ângulo de um caso com resposta conhecida (esfera com chumbo fora do centro) | erro de até 0,3° |
@@ -80,9 +80,8 @@ Cada água tem a sua transparência, medida em campo com o [disco de Secchi](htt
 | STL | fechado, e com o volume esperado das duas metades |
 | STL fatiado em camadas de 0,2 mm | os exemplos saem sem precisar de suporte |
 | Nado de 60 iscas sorteadas, na puxada mais rápida | em nenhuma a conta estoura |
-| **Isca impressa, na água** | **ainda não testada** |
 
-As linhas de volume, ângulo, STL fechado e nado são testes automáticos; as camadas foram conferidas com a biblioteca de corte, ainda não num fatiador. A última é o próximo passo: imprimir, pôr na água e publicar aqui o previsto e o medido, inclusive os erros.
+Volume, ângulo, STL fechado e nado são conferidos por testes automáticos; as camadas, com a biblioteca de corte. São todas conferências de cálculo: nenhum número aqui vem de medição com isca impressa na água.
 
 ## Decisões técnicas
 - **Tudo no navegador.** Sem servidor, não há espera de rede nem dado de ninguém para guardar.
@@ -95,11 +94,11 @@ As linhas de volume, ângulo, STL fechado e nado são testes automáticos; as ca
 ### Fluidez medida
 Arrastando o comprimento por 10 segundos em 1366 × 768, num notebook com placa de vídeo integrada (Intel UHD):
 
-| | Mediana | 95% até | Meta |
-|---|---|---|---|
-| Trabalho da tela por mexida | 2,4 ms | 3,7 ms | 8 ms |
-| Tempo entre quadros | 16,7 ms | 16,8 ms | 17 ms |
-| Da mexida ao resultado | 13,0 ms | 22,7 ms | 50 ms |
+| | Mediana | 95% até |
+|---|---|---|
+| Trabalho da tela por mexida | 2,4 ms | 3,7 ms |
+| Tempo entre quadros | 16,7 ms | 16,8 ms |
+| Da mexida ao resultado | 13,0 ms | 22,7 ms |
 
 Com a isca articulada nadando ao mesmo tempo, o trabalho por mexida fica em 5,1 ms (95% até 7,3 ms) e o resultado chega em 24 ms, sem perder quadros. À noite, com a lanterna seguindo o mouse, também não.
 
@@ -134,16 +133,6 @@ Depois, abra `http://localhost:5188`.
 | [`src/tela`](src/tela) | Controles, cena 3D e textos | contas |
 
 A função principal é `simular`, em [`src/simular.ts`](src/simular.ts), e há quatro iscas prontas em [`src/exemplos.ts`](src/exemplos.ts).
-
-## Próximos passos
-- [x] Física e forma
-- [x] Tela 3D com corte editável
-- [x] Salvar, link e STL
-- [x] Pinos de alinhamento e peça de teste
-- [x] Isca articulada e modo recolhendo
-- [ ] Imprimir a peça de teste e acertar as folgas
-- [ ] Imprimir, testar na água e publicar o previsto contra o medido
-- [ ] Página no ar
 
 ## Licença
 [MIT](LICENSE)
