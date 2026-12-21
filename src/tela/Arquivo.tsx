@@ -46,7 +46,13 @@ export function Arquivo({ t, projeto, naoGuarda, aberto, fechar, recado, avisar,
   const nome = `${t.nomeArquivo}-${numero(t, projeto.isca.forma.comprimento, 0)}mm`
   const link = aberto ? location.href.split('#')[0] + paraLink(projeto) : ''
 
-  useEffect(() => { if (aberto) painel.current!.showModal(); else painel.current!.close() }, [aberto])
+  useEffect(() => {
+    const el = painel.current!
+    if (aberto && !el.open) el.showModal()
+    else if (!aberto && el.open) el.close()
+    // O aviso manda consertar uma peça: ela não pode ficar atrás dele.
+    if (!aberto && recado && typeof recado !== 'string') document.querySelector('#corte')?.scrollIntoView({ block: 'center' })
+  }, [aberto])
 
   async function abrirArquivo(arquivo: File | undefined) {
     if (!arquivo) return
@@ -124,13 +130,12 @@ export function Arquivo({ t, projeto, naoGuarda, aberto, fechar, recado, avisar,
   return (
     <>
       {!aberto && faixa}
-      <dialog ref={painel} aria-labelledby="titulo-painel" onClose={() => {
-        if (!aberto) return
-        fechar()
-        if (typeof recado === 'string') avisar(null)
-        // O aviso manda consertar uma peça: ela não pode ficar atrás dele.
-        else if (recado) document.querySelector('#corte')?.scrollIntoView({ block: 'center' })
-      }}>
+      <dialog
+        ref={painel}
+        aria-labelledby="titulo-painel"
+        onCancel={(e) => { e.preventDefault(); if (aberto) { fechar(); if (typeof recado === 'string') avisar(null) } }}
+        onClose={() => { if (!painel.current?.open && aberto) { fechar(); if (typeof recado === 'string') avisar(null) } }}
+      >
         <div className="topo">
           <h2 id="titulo-painel">{t.salvarImprimir}</h2>
           <button type="button" onClick={() => painel.current!.close()}>{t.fechar}</button>

@@ -1,12 +1,15 @@
 # Laboratório de Iscas
 
 [![Testes](https://github.com/guilhermeperecim-jpg/laboratorio-de-iscas/actions/workflows/testes.yml/badge.svg)](https://github.com/guilhermeperecim-jpg/laboratorio-de-iscas/actions/workflows/testes.yml)
+[![Demo ao vivo](https://img.shields.io/badge/demo-ao%20vivo-2ea44f?style=flat-square)](https://guilhermeperecim-jpg.github.io/laboratorio-de-iscas/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-20232a?style=flat-square&logo=react)](https://react.dev/)
 [![Three.js](https://img.shields.io/badge/Three.js-000000?style=flat-square&logo=three.js)](https://threejs.org/)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue?style=flat-square)](LICENSE)
 
 Projete uma isca de pesca no navegador e descubra, antes de imprimir em 3D, se ela **boia, afunda ou fica suspensa**, e em que ângulo para na água. Depois, puxe a linha e veja **como ela nada**.
+
+**[▶ Abrir demonstração ao vivo](https://guilhermeperecim-jpg.github.io/laboratorio-de-iscas/)**
 
 ![Arrastando o chumbo no corte, a isca muda de ângulo; depois, outras águas e a lanterna à noite](docs/imagens/demonstracao.webp)
 
@@ -147,6 +150,17 @@ Depois, abra `http://localhost:5188`.
 | [`src/tela`](src/tela) | Controles, cena 3D e textos | contas |
 
 A função principal é `simular`, em [`src/simular.ts`](src/simular.ts), e há quatro iscas prontas em [`src/exemplos.ts`](src/exemplos.ts).
+
+```mermaid
+flowchart LR
+  UI["src/tela (React + corte SVG)"] --> Workers["Web Workers"]
+  UI --> Cena["Three.js (shader procedural)"]
+  Workers --> Sim["src/simular.ts"]
+  Sim --> Forma["src/forma (malha 3D)"]
+  Sim --> Fisica["src/fisica (equilíbrio e nado)"]
+  UI --> Projeto["src/projeto (validação e link)"]
+  Workers --> Export["src/exportar (Manifold WASM -> STL)"]
+```
 
 ## Licença
 [MIT](LICENSE)

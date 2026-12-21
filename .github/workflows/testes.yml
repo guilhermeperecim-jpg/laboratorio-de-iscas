@@ -15,3 +15,33 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: celular-1
+            args: --project=celular --shard=1/2 --workers=1
+          - nome: celular-2
+            args: --project=celular --shard=2/2 --workers=1
+          - nome: computador-1
+            args: --project=computador --shard=1/2 --workers=1
+          - nome: computador-2
+            args: --project=computador --shard=2/2 --workers=1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e -- ${{ matrix.args }} --reporter=list
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-falhas-${{ matrix.nome }}
+          path: test-results/
+          if-no-files-found: ignore

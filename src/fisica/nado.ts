@@ -14,12 +14,18 @@ const LINHA = 1.5
 /** Quanto uma parte vira em relação à outra antes de as faces encostarem. */
 export const LIMITE = Math.PI / 6
 
-/** Resolve M·x = f, com M simétrica e positiva. */
-function resolver(M: Float64Array[], f: ArrayLike<number>): number[] {
+/** Resolve M·x = f com pivoteamento parcial para evitar divisão instável. */
+export function resolver(M: Float64Array[], f: ArrayLike<number>): number[] {
   const n = f.length, m = M.map((l, i) => [...l, f[i]])
-  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
-    const k = m[b][a] / m[a][a]
-    for (let c = a; c <= n; c++) m[b][c] -= k * m[a][c]
+  for (let a = 0; a < n; a++) {
+    let pivo = a
+    for (let b = a + 1; b < n; b++) if (Math.abs(m[b][a]) > Math.abs(m[pivo][a])) pivo = b
+    if (pivo !== a) [m[a], m[pivo]] = [m[pivo], m[a]]
+    if (!(Math.abs(m[a][a]) > 0)) throw new Error('Matriz singular no cálculo do nado')
+    for (let b = a + 1; b < n; b++) {
+      const k = m[b][a] / m[a][a]
+      for (let c = a; c <= n; c++) m[b][c] -= k * m[a][c]
+    }
   }
   const x = new Array<number>(n).fill(0)
   for (let a = n - 1; a >= 0; a--) x[a] = (m[a][n] - x.reduce((s, v, b) => (b > a ? s + m[a][b] * v : s), 0)) / m[a][a]
