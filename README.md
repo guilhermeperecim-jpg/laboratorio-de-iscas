@@ -1,12 +1,15 @@
 # Laboratório de Iscas
 
 [![Testes](https://github.com/guilhermeperecim-jpg/laboratorio-de-iscas/actions/workflows/testes.yml/badge.svg)](https://github.com/guilhermeperecim-jpg/laboratorio-de-iscas/actions/workflows/testes.yml)
+[![Demo ao vivo](https://img.shields.io/badge/demo-ao%20vivo-2ea44f?style=flat-square)](https://guilhermeperecim-jpg.github.io/laboratorio-de-iscas/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-20232a?style=flat-square&logo=react)](https://react.dev/)
 [![Three.js](https://img.shields.io/badge/Three.js-000000?style=flat-square&logo=three.js)](https://threejs.org/)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue?style=flat-square)](LICENSE)
 
 Projete uma isca de pesca no navegador e descubra, antes de imprimir em 3D, se ela **boia, afunda ou fica suspensa**, e em que ângulo para na água. Depois, puxe a linha e veja **como ela nada**.
+
+**[▶ Abrir demonstração ao vivo](https://guilhermeperecim-jpg.github.io/laboratorio-de-iscas/)**
 
 ![Arrastando o chumbo no corte, a isca muda de ângulo; depois, outras águas e a lanterna à noite](docs/imagens/demonstracao.webp)
 

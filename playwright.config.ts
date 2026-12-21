@@ -4,13 +4,17 @@ export default defineConfig({
   testDir: 'testes',
   forbidOnly: true,
   fullyParallel: true,
-  workers: 4,
-  timeout: 30_000,
+  workers: process.env.CI ? 2 : 4,
+  timeout: process.env.CI ? 60_000 : 30_000,
   use: {
     baseURL: 'http://localhost:5189',
     channel: process.env.PLAYWRIGHT_CHANNEL || (process.env.CI ? undefined : 'msedge'),
     locale: 'pt-BR',
-    launchOptions: { args: ['--enable-unsafe-swiftshader'] },
+    launchOptions: {
+      args: process.env.CI
+        ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+        : ['--enable-unsafe-swiftshader'],
+    },
   },
   projects: [
     { name: 'computador', use: { viewport: { width: 1366, height: 768 } } },
