@@ -43,12 +43,12 @@ export function Veredito({ t, resultado, nadando, falando }: { t: Textos; result
   const f = nadando && resultado?.estado !== 'erro' ? frasesDoNado(t, nadando) : resultado && frases(t, resultado)
   const texto = f ? `${f.palavra}. ${f.linhas.join(' ')}` : ''
   // O leitor de tela só ouve depois que a pessoa solta o controle.
-  const [dito, setDito] = useState('')
+  const [dito, setDito] = useState<{ t: Textos; texto: string } | null>(null)
   useEffect(() => {
     if (!falando) return
-    const espera = setTimeout(() => setDito(texto), 500)
+    const espera = setTimeout(() => setDito({ t, texto }), 500)
     return () => clearTimeout(espera)
-  }, [falando, texto])
+  }, [falando, t, texto])
 
   return (
     <>
@@ -56,7 +56,7 @@ export function Veredito({ t, resultado, nadando, falando }: { t: Textos; result
         <h1>{f?.palavra}</h1>
         <div>{f?.linhas.map((l, i) => <p key={i}>{l}</p>)}</div>
       </div>
-      <p className="so-leitor" aria-live="polite">{dito}</p>
+      <p className="so-leitor" aria-live="polite">{dito?.t === t ? dito.texto : ''}</p>
     </>
   )
 }
