@@ -164,12 +164,12 @@ test('baixa o STL da isca do momento do clique', async ({ page }) => {
   await page.goto('/')
   await expect(veredito(page)).toHaveText('Boia')
   expect(pedidos.filter((u) => /wasm|manifold|exportar/.test(u))).toEqual([])
-  await abrirPainel(page)
-  const espera = page.waitForEvent('download')
   // Segura a biblioteca até a isca já ser outra.
   let soltar = () => {}
   const segurado = new Promise<void>((r) => { soltar = r })
   await page.route(/\.wasm/, async (r) => { await segurado; await r.continue() })
+  await abrirPainel(page)
+  const espera = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Baixar STL' }).click()
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Que afunda' }).click()

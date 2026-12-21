@@ -20,8 +20,8 @@ const FUNDO_PINO = 3
 const BOCA = 0.4
 /** Dois pinos mais juntos que isso não seguram o giro. */
 const ENTRE_PINOS = 10
-const ENTRE_METADES = 5
-const ENTRE_PARTES = 4
+export const ENTRE_METADES = 5
+export const ENTRE_PARTES = 4
 /** Onde a argola do olhal gira em volta do pino da articulação. */
 const RASGO = { raio: 3, alto: 3 }
 /** Quanto a barbela entra no corpo, e quanto o encaixe passa dela em cada medida. */

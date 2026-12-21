@@ -28,6 +28,7 @@ Quem faz a própria isca costuma acertar o chumbo por tentativa: imprime, cola, 
 - **Corte lateral editável:** puxe o contorno, os chumbos, as garateias e as argolas com mouse, dedo ou teclado.
 - **Resultado em palavras:** o estado, o ângulo, o peso e quantos gramas faltam ou sobram para ficar suspensa.
 - **Arquivo para impressão 3D:** um STL com as duas metades, as cavidades dos chumbos, os furos dos pitões e os furos para dois pinos de alinhamento, feitos de pedaços de filamento. Na articulada, cada parte sai separada, com o canal do pino de aço e os rasgos onde os olhais giram. A barbela sai deitada e separada, para colar no encaixe que o corpo já traz. Se a parede ficar fina demais, o programa não gera o arquivo e diz qual peça mudar.
+- **Prévia em 3D antes de baixar:** gire as peças do próprio arquivo e veja a isca montada, por dentro ou deitada na mesa da impressora.
 - **Ajuste para a impressora:** uma peça de teste com quatro folgas de cada furo mostra qual medida usar antes de gastar plástico na isca.
 - **Link com a isca dentro:** o projeto inteiro vai no endereço, sem servidor e sem conta. Também salva sozinho no navegador e em arquivo.
 - Português e inglês, computador e celular, desfazer e refazer.
@@ -105,7 +106,7 @@ Volume, ângulo, STL fechado e nado são conferidos por testes automáticos; as 
 - **Física fora da tela.** A conta roda num Web Worker, uma por vez: enquanto uma roda, só o pedido mais novo espera. Por isso, arrastar não trava nem mostra resultado velho.
 - **React só nos controles.** A cena 3D tem o próprio laço de desenho, que para quando a isca assenta.
 - **Pintura calculada na placa de vídeo.** Escamas, listras e brilho saem de um shader, sem imagem para baixar nem borrar.
-- **Corte 3D sob demanda.** A biblioteca [Manifold](https://github.com/elalish/manifold), em WebAssembly, só é baixada quando alguém pede o STL.
+- **Corte 3D sob demanda.** A biblioteca [Manifold](https://github.com/elalish/manifold), em WebAssembly, só é baixada quando alguém abre o painel de impressão.
 - **Nada de fora é confiável.** Link, arquivo e memória do navegador passam pela mesma conferência: ou entram inteiros, ou nada muda.
 
 ### Fluidez medida

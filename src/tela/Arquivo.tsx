@@ -7,6 +7,7 @@ import { paraLink } from '../projeto/link.ts'
 import type { Isca } from '../simular.ts'
 import type { Pedido } from './exportar.worker.ts'
 import { baixar } from './guardar.ts'
+import { Previa } from './Previa.tsx'
 import { nomeDaPeca, numero, type Aviso, type Textos } from './textos.ts'
 
 /** Por que a impressão não saiu, e de qual isca se tratava. */
@@ -26,6 +27,18 @@ function dizer(t: Textos, recado: Recado): string {
   return qual ? `${qual}: ${t.bloqueio[recado.motivo]}` : t.bloqueio[recado.motivo]
 }
 
+/** Corta a isca fora da tela. Sempre responde: numa rede ruim, a biblioteca de corte pode nunca chegar. */
+function gerar(pedido: Pedido): Promise<Impressao> {
+  const worker = new Worker(new URL('./exportar.worker.ts', import.meta.url), { type: 'module' })
+  return new Promise<Impressao>((responder) => {
+    const falhou = () => responder({ ok: false, motivo: 'nao-gerou' })
+    const limite = setTimeout(falhou, 60_000)
+    worker.onmessage = (e: MessageEvent<Impressao>) => { clearTimeout(limite); responder(e.data) }
+    worker.onerror = (e) => { e.preventDefault(); clearTimeout(limite); falhou() }
+    worker.postMessage(pedido)
+  }).finally(() => worker.terminate())
+}
+
 interface Props {
   t: Textos
   projeto: Projeto
@@ -43,6 +56,9 @@ export function Arquivo({ t, projeto, naoGuarda, aberto, fechar, recado, avisar,
   const campoLink = useRef<HTMLInputElement>(null)
   const [gerando, setGerando] = useState<'isca' | 'teste' | null>(null)
   const [folgas, setFolgas] = useState(folgasGuardadas)
+  /** O arquivo da isca que está no painel: a prévia mostra, e o botão baixa o mesmo. */
+  const pedido = useRef<Promise<Impressao> | null>(null)
+  const [pronto, setPronto] = useState<Impressao | null>(null)
   const nome = `${t.nomeArquivo}-${numero(t, projeto.isca.forma.comprimento, 0)}mm`
   const link = aberto ? location.href.split('#')[0] + paraLink(projeto) : ''
 
@@ -53,6 +69,18 @@ export function Arquivo({ t, projeto, naoGuarda, aberto, fechar, recado, avisar,
     // O aviso manda consertar uma peça: ela não pode ficar atrás dele.
     if (!aberto && recado && typeof recado !== 'string') document.querySelector('#corte')?.scrollIntoView({ block: 'center' })
   }, [aberto])
+
+  function cortar() {
+    const novo = pedido.current = gerar({ isca: projeto.isca, folgas })
+    setPronto(null)
+    void novo.then((r) => { if (pedido.current === novo) setPronto(r) })
+    return novo
+  }
+  useEffect(() => {
+    if (!aberto) return
+    void cortar()
+    return () => { pedido.current = null; setPronto(null) }
+  }, [aberto, projeto.isca, folgas])
 
   async function abrirArquivo(arquivo: File | undefined) {
     if (!arquivo) return
@@ -94,26 +122,19 @@ export function Arquivo({ t, projeto, naoGuarda, aberto, fechar, recado, avisar,
     try { localStorage.setItem(CHAVE_FOLGAS, JSON.stringify(novas)) } catch { /* só não lembra na próxima visita */ }
   }
 
-  function imprimir(qual: 'isca' | 'teste') {
+  async function imprimir(qual: 'isca' | 'teste') {
     if (gerando) return
     const { isca } = projeto
     setGerando(qual)
     avisar(null)
-    const worker = new Worker(new URL('./exportar.worker.ts', import.meta.url), { type: 'module' })
-    const terminar = (r: Impressao) => {
-      clearTimeout(limite)
-      worker.terminate()
-      setGerando(null)
-      const falha = r.ok ? null : { isca, motivo: r.motivo, peca: r.peca }
-      if (r.ok) baixar(qual === 'isca' ? `${nome}-${t.metades}.stl` : `${t.nomeTeste}.stl`, r.stl, 'model/stl')
-      aoImprimir(falha)
-      avisar(falha ?? (qual === 'teste' ? 'teste-pronto' : r.ok && r.pinos ? 'stl-pronto' : 'stl-sem-pinos'))
-    }
-    // Numa rede ruim, a biblioteca de corte pode nunca chegar.
-    const limite = setTimeout(() => terminar({ ok: false, motivo: 'nao-gerou' }), 60_000)
-    worker.onmessage = (e: MessageEvent<Impressao>) => terminar(e.data)
-    worker.onerror = (e) => { e.preventDefault(); terminar({ ok: false, motivo: 'nao-gerou' }) }
-    worker.postMessage({ isca, folgas: qual === 'isca' ? folgas : undefined } satisfies Pedido)
+    // Sem rede na primeira vez, o clique tenta de novo.
+    const refaz = !pedido.current || (pronto && !pronto.ok && pronto.motivo === 'nao-gerou')
+    const r = await (qual === 'teste' ? gerar({ isca }) : refaz ? cortar() : pedido.current!)
+    setGerando(null)
+    const falha = r.ok ? null : { isca, motivo: r.motivo, peca: r.peca }
+    if (r.ok) baixar(qual === 'isca' ? `${nome}-${t.metades}.stl` : `${t.nomeTeste}.stl`, r.stl, 'model/stl')
+    aoImprimir(falha)
+    avisar(falha ?? (qual === 'teste' ? 'teste-pronto' : r.ok && r.pinos ? 'stl-pronto' : 'stl-sem-pinos'))
   }
 
   const faixa = (
@@ -141,6 +162,11 @@ export function Arquivo({ t, projeto, naoGuarda, aberto, fechar, recado, avisar,
           <button type="button" onClick={() => painel.current!.close()}>{t.fechar}</button>
         </div>
         <div className="partes">
+          <section className="previa">
+            {pronto?.ok ? <Previa t={t} stl={pronto.stl} forma={projeto.isca.forma} />
+              : <p className="mesa">{pronto ? dizer(t, { isca: projeto.isca, motivo: pronto.motivo, peca: pronto.peca }) : t.preparando}</p>}
+            <button type="button" className="principal" aria-disabled={gerando !== null} onClick={() => void imprimir('isca')}>{gerando === 'isca' ? t.gerando : t.baixarStl}</button>
+          </section>
           <section>
             <h3>{t.link}</h3>
             <p>{t.sobreLink}</p>
@@ -161,11 +187,10 @@ export function Arquivo({ t, projeto, naoGuarda, aberto, fechar, recado, avisar,
             <h3>{t.impressao}</h3>
             <p>{t.sobreImpressao(numero(t, folgas.pitao), partes(projeto.isca.forma))}</p>
             <ol>{t.montagem(partes(projeto.isca.forma), !!projeto.isca.forma.barbela).map((passo) => <li key={passo}>{passo}</li>)}</ol>
-            <button type="button" className="principal" aria-disabled={gerando !== null} onClick={() => imprimir('isca')}>{gerando === 'isca' ? t.gerando : t.baixarStl}</button>
             <details>
               <summary>{t.ajuste}</summary>
               <p>{t.sobreAjuste}</p>
-              <button type="button" aria-disabled={gerando !== null} onClick={() => imprimir('teste')}>{gerando === 'teste' ? t.gerando : t.baixarTeste}</button>
+              <button type="button" aria-disabled={gerando !== null} onClick={() => void imprimir('teste')}>{gerando === 'teste' ? t.gerando : t.baixarTeste}</button>
               {(Object.keys(OPCOES) as (keyof Folgas)[]).map((qual) => (
                 <label key={qual} className="linha">
                   {t.folga[qual]}
