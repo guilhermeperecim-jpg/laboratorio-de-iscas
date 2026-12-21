@@ -11,7 +11,7 @@ const redonda: Isca = { ...EXEMPLOS.boia, forma: { ...EXEMPLOS.boia.forma, largu
 for (const [nome, isca] of Object.entries({ ...EXEMPLOS, redonda })) {
   const rodar = (i: number) => {
     const inicio = performance.now()
-    const r = simular({ ...isca, forma: { ...isca.forma, comprimento: 80 + (i % 100) * 0.4 } })
+    const r = simular({ ...isca, forma: { ...isca.forma, comprimento: isca.forma.comprimento * (1 + (i % 100) / 500) } })
     if (r.estado === 'erro') throw new Error(`${nome}: ${r.motivo}`)
     return performance.now() - inicio
   }
