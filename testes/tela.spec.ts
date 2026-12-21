@@ -130,12 +130,11 @@ test('não rola para o lado, e a cena continua à vista ao rolar', async ({ page
   await expect(veredito(page)).toBeInViewport({ ratio: 1 })
 })
 
-test('com movimento reduzido, a isca vai direto ao lugar', async ({ browser }) => {
-  const page = await browser.newPage({ reducedMotion: 'reduce' })
+test('com movimento reduzido, a isca vai direto ao lugar', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await expect(veredito(page)).toHaveText('Boia')
   await expect(page.locator('#cena')).toHaveAttribute('data-movimento', 'nao', { timeout: 3000 })
-  await page.close()
 })
 
 test('sem 3D, o corte e o resultado continuam', async ({ page }) => {
