@@ -6,7 +6,12 @@ export default defineConfig({
   fullyParallel: true,
   workers: 4,
   timeout: 30_000,
-  use: { baseURL: 'http://localhost:5189', channel: 'msedge', locale: 'pt-BR', launchOptions: { args: ['--enable-unsafe-swiftshader'] } },
+  use: {
+    baseURL: 'http://localhost:5189',
+    channel: process.env.PLAYWRIGHT_CHANNEL || (process.env.CI ? undefined : 'msedge'),
+    locale: 'pt-BR',
+    launchOptions: { args: ['--enable-unsafe-swiftshader'] },
+  },
   projects: [
     { name: 'computador', use: { viewport: { width: 1366, height: 768 } } },
     { name: 'celular', use: { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },

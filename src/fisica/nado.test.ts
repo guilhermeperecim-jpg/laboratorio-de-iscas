@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { EXEMPLOS } from '../exemplos.ts'
 import { chumbo, garateia } from '../pecas.ts'
 import { simular, type Isca, type Resultado } from '../simular.ts'
-import { criarNado, LIMITE, medirNado } from './nado.ts'
+import { criarNado, LIMITE, medirNado, resolver } from './nado.ts'
 
 const com = (isca: Isca, cortes: number[]): Isca => ({ ...isca, forma: { ...isca.forma, cortes } })
 const DUAS = [0.5], TRES = [0.36, 0.66]
@@ -75,4 +75,11 @@ test('mudar uma medida com a isca nadando continua o nado de onde ele estava', (
   for (let i = 0; i < 180; i++) n.passo(1 / 60, 0.6)
   expect(criarNado(com(EXEMPLOS.suspensa, TRES), n).angulos).toEqual(n.angulos)
   expect(criarNado(com(EXEMPLOS.boia, DUAS), n).angulos).toHaveLength(2)
+})
+
+test('resolver lida com zero na diagonal e rejeita matriz singular', () => {
+  const x = resolver([Float64Array.from([0, 2]), Float64Array.from([3, 1])], [4, 7])
+  expect(x[0]).toBeCloseTo(5 / 3)
+  expect(x[1]).toBeCloseTo(2)
+  expect(() => resolver([Float64Array.from([1, 2]), Float64Array.from([2, 4])], [1, 2])).toThrow()
 })
