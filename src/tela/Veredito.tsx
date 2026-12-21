@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { NadoMedido } from '../fisica/nado.ts'
+import { FIO, LINHA } from '../fisica/mergulho.ts'
 import type { Resultado } from '../simular.ts'
 import { numero, type Textos } from './textos.ts'
 
@@ -32,10 +33,21 @@ export interface Nadando extends NadoMedido { velocidade: number; comprimento: n
 function frasesDoNado(t: Textos, n: Nadando): { palavra: string; linhas: string[] } {
   const corre = Math.abs(n.inclinacao) >= 1.5 ? [t.corre(numero(t, Math.abs(n.inclinacao), 0), n.inclinacao > 0)] : []
   const fim = t.puxadaA(numero(t, n.velocidade))
+  const cauda = n.vezes ? [t.bate(numero(t, n.vezes)), t.varre(numero(t, n.varre / 10, n.varre < 100 ? 1 : 0))] : []
+  if (n.barbela) {
+    const { fundura, vezes } = n.barbela, funda = fundura >= 0.1
+    return {
+      palavra: funda ? t.desce.funda : t.desce.rasa,
+      linhas: [
+        funda ? t.fundura(numero(t, fundura), numero(t, LINHA), numero(t, FIO)) : t.naSuperficie,
+        [...(n.partes === 1 ? [t.balanca(numero(t, vezes, 0))] : cauda), ...corre].join(' '), fim,
+      ],
+    }
+  }
   if (!n.vezes) return { palavra: t.nado.reta, linhas: [t.semNado(n.partes === 1), ...corre, fim] }
   return {
     palavra: n.nariz > n.comprimento / 2 ? t.nado.aberto : t.nado.fechado,
-    linhas: [t.bate(numero(t, n.vezes)), [t.varre(numero(t, n.varre / 10, n.varre < 100 ? 1 : 0)), ...corre].join(' '), fim],
+    linhas: [cauda[0], [cauda[1], ...corre].join(' '), fim],
   }
 }
 

@@ -132,3 +132,17 @@ test('articulação puxada para em cima da outra ou para a ponta fica no limite'
   expect(aplicar(e, { tipo: 'mover-corte', indice: 0, lugar: -1 }).atual.isca.forma.cortes![0]).toBe(0.2)
   expect(aplicar(e, { tipo: 'mover-corte', indice: 1, lugar: 2 }).atual.isca.forma.cortes![1]).toBe(0.8)
 })
+
+test('pôr e tirar a barbela não mexe no resto, e desfaz', () => {
+  const antes = inicio(), com = reduzir(antes, { tipo: 'barbela', tem: true })
+  expect(com.atual.isca.forma.barbela).toBeDefined()
+  expect(com.atual.isca.pecas).toBe(antes.atual.isca.pecas)
+  expect(simular(com.atual.isca).estado).not.toBe('erro')
+  expect(reduzir(com, { tipo: 'barbela', tem: false }).atual).toEqual(antes.atual)
+  expect(reduzir(com, { tipo: 'desfazer' }).atual).toEqual(antes.atual)
+})
+
+test('a barbela muda uma medida por vez e para no limite; dividir o corpo não a tira', () => {
+  const e = aplicar(inicio(), { tipo: 'barbela', tem: true }, { tipo: 'mudar-barbela', mudanca: { angulo: 200 } }, { tipo: 'partes', quantas: 2 })
+  expect(e.atual.isca.forma.barbela).toMatchObject({ angulo: 85 })
+})

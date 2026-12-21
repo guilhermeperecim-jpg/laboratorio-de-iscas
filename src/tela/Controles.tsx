@@ -1,5 +1,6 @@
 import { useRef, type Dispatch } from 'react'
 import type { PesoCorpo } from '../fisica/massa.ts'
+import { BARBELA } from '../simular.ts'
 import { ALCANCE, MASSA, PREENCHIMENTO } from '../projeto/formato.ts'
 import type { Acao, Estado } from './estado.ts'
 import { Medida } from './Medida.tsx'
@@ -31,6 +32,23 @@ export function Corpo({ t, estado, agir }: Props) {
       {parte('ventre', 0, 1)}
       {parte('nariz', 0.5, 2)}
       {parte('cauda', 0.5, 2)}
+    </section>
+  )
+}
+
+export function MedidasDaBarbela({ t, estado, agir }: Props) {
+  const b = estado.atual.isca.forma.barbela
+  if (!b) return null
+  const medida = (qual: 'comprimento' | 'largura' | 'angulo') => (
+    <Medida t={t} agir={agir} nome={t[qual]} valor={b[qual]} min={BARBELA[qual][0]} max={BARBELA[qual][1]} passo={qual === 'angulo' ? 1 : 0.5}
+      casas={qual === 'angulo' ? 0 : 1} unidade={qual === 'angulo' ? '°' : 'mm'} mudar={(v) => agir({ tipo: 'mudar-barbela', mudanca: { [qual]: v } })} />
+  )
+  return (
+    <section aria-label={t.barbela} className="medidas-da-barbela">
+      <h2>{t.barbela}</h2>
+      {medida('comprimento')}
+      {medida('largura')}
+      {medida('angulo')}
     </section>
   )
 }

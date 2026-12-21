@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { contornoDaBarbela, ESPESSURA, larguraDaLingueta, lugarDaBarbela } from '../../forma/barbela.ts'
 import { alturaDoLado, gerarParte, pontas, raioRelativo, type FormaCorpo, type V3 } from '../../forma/malha.ts'
 
 export const ANEIS = 128
@@ -108,3 +109,15 @@ export const geometriaPitao = () =>
     new T.CylinderGeometry(0.34, 0.34, 1.6, 10).translate(0, -0.1, 0),
     new T.CylinderGeometry(0.95, 1.1, 0.35, 18).translate(0, 0.05, 0),
   ])
+
+/** A barbela no lugar, com a lingueta que entra no corpo. */
+export function geometriaBarbela(f: FormaCorpo): T.BufferGeometry {
+  const { raiz, direcao } = lugarDaBarbela(f)!, pe = larguraDaLingueta(f) / 2
+  const lado = contornoDaBarbela(f).map(([s, y]) => new T.Vector2(s, y))
+  const volta = lado.slice(0, -1).reverse().map((p) => new T.Vector2(p.x, -p.y))
+  const contorno = new T.Shape([new T.Vector2(-5, pe), new T.Vector2(0, pe), ...lado, ...volta, new T.Vector2(0, -pe), new T.Vector2(-5, -pe)])
+  const d = new T.Vector3(...direcao), y = new T.Vector3(0, 1, 0)
+  return new T.ExtrudeGeometry(contorno, { depth: ESPESSURA, bevelEnabled: false })
+    .translate(0, 0, -ESPESSURA / 2)
+    .applyMatrix4(new T.Matrix4().makeBasis(d, y, d.clone().cross(y)).setPosition(...raiz))
+}

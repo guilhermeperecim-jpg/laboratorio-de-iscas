@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { EXEMPLOS } from '../exemplos.ts'
 import { argola, chumbo, garateia } from '../pecas.ts'
-import { simular } from '../simular.ts'
+import { BARBELA, simular } from '../simular.ts'
 import { ALCANCE, encaixar, escrever, ler, MAX_PECAS, type Projeto } from './formato.ts'
 import { doLink, paraLink } from './link.ts'
 
@@ -13,6 +13,7 @@ const sortear = ([min, max]: readonly [number, number]) => {
 const sorteado = (i: number): Projeto => {
   const forma = Object.fromEntries(Object.entries(ALCANCE).map(([k, faixa]) => [k, sortear(faixa)])) as unknown as Projeto['isca']['forma']
   if (i % 3) forma.cortes = i % 3 === 1 ? [sortear([0.2, 0.8])] : [sortear([0.2, 0.4]), sortear([0.6, 0.8])]
+  if (i % 2) forma.barbela = { comprimento: sortear(BARBELA.comprimento), largura: sortear(BARBELA.largura), angulo: sortear(BARBELA.angulo) }
   const lugar = () => [sortear([0, forma.comprimento]), sortear([-forma.altura, forma.altura])] as const
   return {
     pintura: (['tucunare', 'lambari', 'osso'] as const)[i % 3],
@@ -46,6 +47,10 @@ test('vai e volta sem mudar nada, no arquivo e no link', () => {
     if (!lido?.ok) throw new Error('não leu')
     expect(simular(lido.projeto.isca)).toEqual(simular(projeto.isca))
   }
+})
+
+test.each([{ angulo: 5 }, { largura: 900 }, { comprimento: 'dez' }])('barbela fora da medida é recusada: %o', (ruim) => {
+  expect(ler(mexido((o) => { o.forma.barbela = { comprimento: 20, largura: 16, angulo: 45, ...ruim } }))).toEqual({ ok: false, motivo: 'estragado' })
 })
 
 test('arquivo de versão mais nova é reconhecido', () => {

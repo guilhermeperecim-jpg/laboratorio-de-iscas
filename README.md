@@ -10,7 +10,7 @@ Projete uma isca de pesca no navegador e descubra, antes de imprimir em 3D, se e
 
 ![Arrastando o chumbo no corte, a isca muda de ângulo; depois, outras águas e a lanterna à noite](docs/imagens/demonstracao.webp)
 
-> **In English:** design a fishing lure in the browser and find out, before 3D printing it, whether it floats, sinks or suspends, and at what angle it comes to rest. Then reel it in and watch how a jointed lure swims. The app itself is available in English and Portuguese.
+> **In English:** design a fishing lure in the browser and find out, before 3D printing it, whether it floats, sinks or suspends, and at what angle it comes to rest. Then reel it in and watch it dive with a lip, or swim with joints. The app itself is available in English and Portuguese.
 
 ## Por que existe
 Quem faz a própria isca costuma acertar o chumbo por tentativa: imprime, cola, põe na água, vê que ficou torta e começa de novo. Aqui, mexer 1 mm no chumbo mostra na hora o que muda.
@@ -19,14 +19,17 @@ Quem faz a própria isca costuma acertar o chumbo por tentativa: imprime, cola, 
 - **Isca em 3D na água**, que balança e assenta na posição calculada. Dá para girar e ver os chumbos por dentro.
 - **Modo recolhendo:** escolha a velocidade e veja, do alto, como a isca trabalha puxada pela linha. O programa diz quantas vezes ela bate a cauda por segundo e quanto varre de um lado ao outro.
 - **Isca inteira ou articulada,** em 2 ou 3 partes. A articulação pode ser arrastada no corte, com a isca nadando.
+- **Com ou sem barbela:** arraste a ponta para mudar o tamanho e o ângulo, e veja até que fundura a isca mergulha e em que ritmo balança.
 - **Cinco cores de água, de dia e de noite:** limpa, verde, cor de chá, barrenta e azul. À noite, a lanterna segue o mouse.
 - **Quatro acabamentos:** fosca, com verniz, cromada e holográfica, que reflete a luz escama por escama.
 - **Corte lateral editável:** puxe o contorno, os chumbos, as garateias e as argolas com mouse, dedo ou teclado.
 - **Resultado em palavras:** o estado, o ângulo, o peso e quantos gramas faltam ou sobram para ficar suspensa.
-- **Arquivo para impressão 3D:** um STL com as duas metades, as cavidades dos chumbos, os furos dos pitões e os furos para dois pinos de alinhamento, feitos de pedaços de filamento. Na articulada, cada parte sai separada, com o canal do pino de aço e os rasgos onde os olhais giram. Se a parede ficar fina demais, o programa não gera o arquivo e diz qual peça mudar.
+- **Arquivo para impressão 3D:** um STL com as duas metades, as cavidades dos chumbos, os furos dos pitões e os furos para dois pinos de alinhamento, feitos de pedaços de filamento. Na articulada, cada parte sai separada, com o canal do pino de aço e os rasgos onde os olhais giram. A barbela sai deitada e separada, para colar no encaixe que o corpo já traz. Se a parede ficar fina demais, o programa não gera o arquivo e diz qual peça mudar.
 - **Ajuste para a impressora:** uma peça de teste com quatro folgas de cada furo mostra qual medida usar antes de gastar plástico na isca.
 - **Link com a isca dentro:** o projeto inteiro vai no endereço, sem servidor e sem conta. Também salva sozinho no navegador e em arquivo.
 - Português e inglês, computador e celular, desfazer e refazer.
+
+![Com a isca sendo recolhida, a ponta da barbela é arrastada e a fundura muda](docs/imagens/mergulho.webp)
 
 ![A isca articulada em três partes, nadando em S enquanto é recolhida](docs/imagens/recolhendo.webp)
 
@@ -58,11 +61,19 @@ A isca recolhida é uma fila de partes rígidas, ligadas por pinos em pé e puxa
 
 Ela não é exata. Num [ensaio em tanque](https://repository.kulib.kyoto-u.ac.jp/server/api/core/bitstreams/03ea96f0-89ba-46fe-bf13-da96645dda3f/content), uma isca inteira, com a barbela retirada, ainda balançou de 8 a 20 graus; aqui ela aparece reta. As constantes de arrasto são valores usuais, não medidos nestas iscas. Por isso a tela chama o resultado de estimativa. O limite é de três partes porque, com quatro, o resultado muda demais com pequenas trocas nas constantes.
 
+### Como o mergulho é calculado
+A barbela é uma placa inclinada: a água a empurra para baixo e para trás. O programa procura a posição em que essa força, o arrasto do corpo e das garateias, o peso, a flutuação e o puxão da linha se equilibram. Depois segue a linha até a vara, somando o arrasto dela, e daí sai a fundura, com 20 m de linha de 0,3 mm.
+
+O ritmo do balanço vem do redemoinho que a barbela solta e da tendência da isca de voltar a ficar em pé. É uma estimativa: contra o ensaio em tanque, erra até 20%, e até 35% nas puxadas mais lentas. O ensaio não publica onde fica o chumbo da isca, e aqui ele foi suposto.
+
+**A largura do balanço não é calculada.** Tentei, e a conta não chegou perto do que foi medido. A cena usa cerca de 15 graus para cada lado, dentro do que o ensaio registrou, e a tela avisa que é ilustrativa.
+
 ### Como a visibilidade é estimada
 Cada água tem a sua transparência, medida em campo com o [disco de Secchi](https://pt.wikipedia.org/wiki/Disco_de_Secchi): a fundura em que ele some de vista. Dela sai quanto de cada cor atravessa 10 cm de água. À noite, a luz da lanterna faz esse caminho duas vezes e também acende a sujeira da água. A [barrenta](https://en.wikipedia.org/wiki/Whitewater_river_(river_type)) (40 cm) e a [limpa](https://en.wikipedia.org/wiki/Clearwater_river_(river_type)) (2,4 m) ficam dentro das faixas publicadas para rios da Amazônia; as outras três são estimativas.
 
 ### O que a conta ignora
-- Correnteza, barbela, toques de vara e o giro da isca no próprio eixo.
+- Correnteza, toques de vara e o giro da isca no próprio eixo.
+- A largura do balanço de quem tem barbela e, na articulada, o efeito da barbela no nado de lado.
 - No recolhimento, a esteira que a frente da isca deixa para a cauda.
 - A força da água na queda: para a isca que afunda, o ângulo vale para ela parada.
 - Ar preso e água que entra no corpo.
@@ -79,9 +90,12 @@ Cada água tem a sua transparência, medida em campo com o [disco de Secchi](htt
 | Ângulo com malha mais fina | muda até 0,5° |
 | STL | fechado, e com o volume esperado das duas metades |
 | STL fatiado em camadas de 0,2 mm | os exemplos saem sem precisar de suporte |
+| Arrasto de uma isca com barbela, contra o [valor publicado](https://www.kurims.kyoto-u.ac.jp/~kyodo/kokyuroku/contents/pdf/1940-11.pdf) | dentro de 15% de 0,065 N |
+| Fundura dessa isca, contra a [faixa do fabricante](https://www.rapala.com/us_en/countdown) (2,7 a 3,9 m) | 2,5 a 3 m |
+| Ritmo do balanço, contra o ensaio em tanque | erro de até 20%; 35% nas puxadas lentas |
 | Nado de 60 iscas sorteadas, na puxada mais rápida | em nenhuma a conta estoura |
 
-Volume, ângulo, STL fechado e nado são conferidos por testes automáticos; as camadas, com a biblioteca de corte. São todas conferências de cálculo: nenhum número aqui vem de medição com isca impressa na água.
+Volume, ângulo, STL fechado e nado são conferidos por testes automáticos; as camadas, com a biblioteca de corte. São todas conferências de cálculo: nenhum número aqui vem de medição com isca impressa na água. As três linhas da barbela usam medições publicadas por outras pessoas, com iscas de fábrica.
 
 ## Decisões técnicas
 - **Tudo no navegador.** Sem servidor, não há espera de rede nem dado de ninguém para guardar.
@@ -126,8 +140,8 @@ Depois, abra `http://localhost:5188`.
 
 | Pasta | Faz | Não sabe de |
 |---|---|---|
-| [`src/forma`](src/forma) | Transforma medidas em malha 3D | física e tela |
-| [`src/fisica`](src/fisica) | Volume, peso, posição de repouso e nado | tela |
+| [`src/forma`](src/forma) | Transforma medidas em malha 3D e em barbela | física e tela |
+| [`src/fisica`](src/fisica) | Volume, peso, posição de repouso, nado e mergulho | tela |
 | [`src/exportar`](src/exportar) | Corta as metades e gera o STL | tela |
 | [`src/projeto`](src/projeto) | Formato do arquivo, conferência e link | cálculo da física |
 | [`src/tela`](src/tela) | Controles, cena 3D e textos | contas |

@@ -1,8 +1,8 @@
 import type { Peca, PesoCorpo } from '../fisica/massa.ts'
-import { alturaDoLado, type FormaCorpo, type V3 } from '../forma/malha.ts'
+import { alturaDoLado, type Barbela, type FormaCorpo, type V3 } from '../forma/malha.ts'
 import { argola, chumbo, diametroChumbo, garateia, volumeAco } from '../pecas.ts'
 import { encaixar, MAX_PECAS, type Acabamento, type Pintura, type Projeto } from '../projeto/formato.ts'
-import { CORTES, naArticulacao, type Isca } from '../simular.ts'
+import { BARBELA, CORTES, naArticulacao, type Isca } from '../simular.ts'
 
 export interface Estado {
   atual: Projeto
@@ -17,6 +17,8 @@ export type Acao =
   | { tipo: 'terminar-gesto' }
   | { tipo: 'forma'; mudanca: Partial<FormaCorpo> }
   | { tipo: 'partes'; quantas: 1 | 2 | 3 }
+  | { tipo: 'barbela'; tem: boolean }
+  | { tipo: 'mudar-barbela'; mudanca: Partial<Barbela> }
   | { tipo: 'mover-corte'; indice: number; lugar: number }
   | { tipo: 'mover-peca'; indice: number; x: number; z: number }
   | { tipo: 'mudar-peca'; indice: number; massa: number }
@@ -67,6 +69,10 @@ function nova(isca: Isca, qual: 'chumbo' | 'garateia' | 'argola'): Peca {
 }
 
 const prender = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
+/** Mantém a barbela dentro das medidas que valem. */
+const conferirBarbela = (b: Barbela): Barbela => ({
+  comprimento: prender(b.comprimento, ...BARBELA.comprimento), largura: prender(b.largura, ...BARBELA.largura), angulo: prender(b.angulo, ...BARBELA.angulo),
+})
 const IDEAL = { 1: [], 2: [0.5], 3: [0.36, 0.66] }
 
 /** Articulações o mais perto possível do lugar ideal, longe dos chumbos e dos furos das outras peças. */
@@ -118,6 +124,12 @@ export function reduzir(e: Estado, a: Acao): Estado {
       const { cortes: _, ...inteira } = isca.forma, cortes = acharCortes(isca, a.quantas)
       return mudar(e, { forma: cortes.length ? { ...inteira, cortes } : inteira })
     }
+    case 'barbela': {
+      const { barbela: _, ...sem } = isca.forma
+      const nova = conferirBarbela({ comprimento: Math.round(0.17 * sem.comprimento), largura: Math.round(sem.largura), angulo: 45 })
+      return mudar(e, { forma: a.tem ? { ...sem, barbela: nova } : sem })
+    }
+    case 'mudar-barbela': return isca.forma.barbela ? mudar(e, { forma: { ...isca.forma, barbela: conferirBarbela({ ...isca.forma.barbela, ...a.mudanca }) } }) : e
     case 'mover-corte': {
       const cortes = [...(isca.forma.cortes ?? [])]
       const min = a.indice ? cortes[a.indice - 1] + CORTES.entre : CORTES.faixa[0]

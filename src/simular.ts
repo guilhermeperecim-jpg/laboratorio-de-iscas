@@ -33,6 +33,8 @@ const AGUA = { doce: 0.998, salgada: 1.025 }
 const POR_MM3 = 1 / 1000
 /** Onde pode haver articulação, do nariz (0) à cauda (1), e a menor distância entre duas. */
 export const CORTES = { faixa: [0.2, 0.8], entre: 0.18, maximo: 2 } as const
+/** Medidas da barbela em mm, e o ângulo em graus. */
+export const BARBELA = { comprimento: [8, 45], largura: [6, 45], angulo: [15, 85] } as const
 /** Diferença que a balança e a impressão não garantem distinguir. */
 const FAIXA_SUSPENSA = 0.01
 
@@ -55,7 +57,8 @@ function acharErro({ forma: f, corpo, pecas }: Isca): Erro | null {
   const formaValida =
     [f.comprimento, f.altura, f.largura].every(positivo) &&
     entre(f.pico, 0.05, 0.95) && entre(f.ventre, 0.1, 0.9) && entre(f.nariz, 0.5, 2) && entre(f.cauda, 0.5, 2) &&
-    (f.cortes ?? []).length <= CORTES.maximo && (f.cortes ?? []).every((c, i, todos) => entre(c, ...CORTES.faixa) && (i === 0 || c - todos[i - 1] >= CORTES.entre - 1e-9))
+    (f.cortes ?? []).length <= CORTES.maximo && (f.cortes ?? []).every((c, i, todos) => entre(c, ...CORTES.faixa) && (i === 0 || c - todos[i - 1] >= CORTES.entre - 1e-9)) &&
+    (!f.barbela || (['comprimento', 'largura', 'angulo'] as const).every((m) => entre(f.barbela![m], BARBELA[m][0], BARBELA[m][1])))
   if (!formaValida) return { estado: 'erro', motivo: 'medida-invalida' }
 
   const corpoValido =

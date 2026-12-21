@@ -124,7 +124,13 @@ export function Arquivo({ t, projeto, naoGuarda, aberto, fechar, recado, avisar,
   return (
     <>
       {!aberto && faixa}
-      <dialog ref={painel} aria-labelledby="titulo-painel" onClose={() => { if (aberto) { fechar(); if (typeof recado === 'string') avisar(null) } }}>
+      <dialog ref={painel} aria-labelledby="titulo-painel" onClose={() => {
+        if (!aberto) return
+        fechar()
+        if (typeof recado === 'string') avisar(null)
+        // O aviso manda consertar uma peça: ela não pode ficar atrás dele.
+        else if (recado) document.querySelector('#corte')?.scrollIntoView({ block: 'center' })
+      }}>
         <div className="topo">
           <h2 id="titulo-painel">{t.salvarImprimir}</h2>
           <button type="button" onClick={() => painel.current!.close()}>{t.fechar}</button>
@@ -149,7 +155,7 @@ export function Arquivo({ t, projeto, naoGuarda, aberto, fechar, recado, avisar,
           <section className="impressao">
             <h3>{t.impressao}</h3>
             <p>{t.sobreImpressao(numero(t, folgas.pitao), partes(projeto.isca.forma))}</p>
-            <ol>{t.montagem(partes(projeto.isca.forma)).map((passo) => <li key={passo}>{passo}</li>)}</ol>
+            <ol>{t.montagem(partes(projeto.isca.forma), !!projeto.isca.forma.barbela).map((passo) => <li key={passo}>{passo}</li>)}</ol>
             <button type="button" className="principal" aria-disabled={gerando !== null} onClick={() => imprimir('isca')}>{gerando === 'isca' ? t.gerando : t.baixarStl}</button>
             <details>
               <summary>{t.ajuste}</summary>

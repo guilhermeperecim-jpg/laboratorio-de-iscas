@@ -47,10 +47,14 @@ const pt = {
   puxada: 'Recolhimento',
   puxadas: ['Parada', 'Devagar', 'Normal', 'Rápido'],
   nado: { reta: 'Vai reta', aberto: 'Nado aberto', fechado: 'Nado fechado' },
-  semNado: (inteira: boolean): string => inteira ? 'Não balança. Escolha 2 ou 3 partes para ela nadar.' : 'Com esta forma e estes pesos, as partes não começam a bater.',
+  semNado: (inteira: boolean): string => inteira ? 'Não balança. Ponha uma barbela ou escolha 2 ou 3 partes.' : 'Com esta forma e estes pesos, as partes não começam a bater.',
   bate: (vezes: string) => `Bate a cauda ${vezes} vezes por segundo.`,
   varre: (cm: string) => `Varre ${cm} cm de lado a lado.`,
   corre: (graus: string, cima: boolean) => `Nariz ${graus}° para ${cima ? 'cima' : 'baixo'}.`,
+  desce: { funda: 'Mergulha', rasa: 'Não mergulha' },
+  fundura: (m: string, linha: string, fio: string) => `Desce até uns ${m} m, com ${linha} m de linha de ${fio} mm.`,
+  naSuperficie: 'A barbela não vence a flutuação: ela corre na superfície.',
+  balanca: (vezes: string) => `Balança cerca de ${vezes} vezes por segundo; a largura na tela é ilustrativa.`,
   puxadaA: (ms: string) => `Puxada a ${ms} m/s. Estimativa, ainda não conferida na água.`,
 
   corte: 'Corte da isca. Arraste as peças e as alças.',
@@ -63,6 +67,9 @@ const pt = {
   moverCorte: (n: number) => `Mover a articulação ${n}`,
   partes: 'Partes do corpo',
   quantasPartes: ['Inteira', '2 partes', '3 partes'],
+  barbela: 'Barbela',
+  puxarBarbela: 'Puxar a ponta da barbela',
+  angulo: 'Ângulo',
   adicionar: { chumbo: 'Adicionar chumbo', garateia: 'Adicionar garateia', argola: 'Adicionar argola' },
 
   corpo: 'Corpo',
@@ -92,7 +99,7 @@ const pt = {
   aguas: { doce: 'Doce', salgada: 'Salgada' },
 
   ignora: 'O que esta conta não considera',
-  ignorado: 'Correnteza, barbela, ar preso e água que entra no corpo. Parada, o balanço da animação é ilustrativo: o que o programa calcula é a posição em que a isca para. No recolhimento, o nado sai das forças da água, em linha reta e velocidade constante, sem contar os toques de vara nem o giro da isca no próprio eixo. Isca inteira sem barbela costuma balançar um pouco na água, e a conta a mostra reta. A visibilidade é aproximada: mostra a isca a uns 10 cm, como uma câmera veria, e não como o peixe vê.',
+  ignorado: 'Correnteza, ar preso e água que entra no corpo. Parada, o balanço da animação é ilustrativo: o que o programa calcula é a posição em que a isca para. No recolhimento, o nado sai das forças da água, em linha reta e velocidade constante, sem contar os toques de vara nem o giro da isca no próprio eixo. Isca inteira sem barbela costuma balançar um pouco na água, e a conta a mostra reta. Com barbela, a fundura e o ritmo são calculados; a largura do balanço, não: a tela usa a de uma isca medida em tanque. Na articulada, a barbela conta para a fundura, mas não para o nado. A visibilidade é aproximada: mostra a isca a uns 10 cm, como uma câmera veria, e não como o peixe vê.',
   outraLingua: 'English',
 
   salvarImprimir: 'Salvar e imprimir',
@@ -110,13 +117,15 @@ const pt = {
   abrirArquivo: 'Abrir arquivo',
   impressao: 'Impressão 3D',
   sobreImpressao: (mm: string, partes: number) => `Um STL com ${partes === 1 ? 'as duas metades' : `as ${partes} partes, cada uma em duas metades`}, já com o lugar dos chumbos e os furos dos pitões: ${mm} mm de diâmetro e 8 mm de fundo.`,
-  montagem: (partes: number): string[] => [
+  montagem: (partes: number, barbela: boolean): string[] => [
     'Imprima com o lado cortado na mesa, como já vem.',
     `Corte ${partes === 1 ? 'dois' : 2 * partes} pedaços de 5 mm de filamento de 1,75 mm. Eles são os pinos que alinham as metades.`,
     ...(partes > 1 ? ['Para cada articulação, separe um arame de aço de 1,2 mm, do comprimento do canal, e dois pitões com argola de até 5 mm por fora.'] : []),
+    ...(barbela ? ['Imprima a barbela, que vem deitada e separada, com 100% de preenchimento. Ela não vai na balança com o corpo.'] : []),
     `Pese ${partes === 1 ? 'as duas metades' : 'todas as metades'} junto com os pitões, os pinos${partes > 1 ? ' e os arames' : ''} e digite o peso em “Pesei o corpo na balança”. A impressora não preenche igual à conta.`,
     'Ponha os chumbos nas cavidades, e os pitões e os pinos nos furos.',
     ...(partes > 1 ? ['Cole primeiro a cauda. Depois passe o arame pelas argolas dela, deitadas, encaixe na parte da frente e cole. Não deixe cair cola nos rasgos.'] : ['Cole as metades.']),
+    ...(barbela ? ['Passe cola no pé da barbela e encaixe até o fundo, bem centrada. Se entrar apertada, lixe o pé.'] : []),
     'Vede bem, para não entrar água.',
   ],
   baixarStl: 'Baixar STL',
@@ -150,6 +159,7 @@ const pt = {
     'furos-perto': 'o furo do pitão passa perto demais de outro furo. Afaste as duas peças.',
     'articulacao-fina': 'O corpo é fino demais para a articulação. Engrosse esta parte ou leve a articulação para um lugar mais grosso.',
     'articulacao-perto': 'está perto demais da articulação e do pitão dela, que entra 8 mm na parte de trás. Afaste.',
+    'barbela-nao-cabe': 'A barbela não tem onde se encaixar. Engrosse o nariz, mude o ângulo dela ou afaste o que estiver por perto.',
     'nao-gerou': 'Não consegui gerar o arquivo. Confira a internet ou mude um pouco a isca, e tente de novo.',
   } satisfies Record<Bloqueio, string>,
 }
@@ -200,10 +210,14 @@ const en: Textos = {
   puxada: 'Retrieve',
   puxadas: ['Still', 'Slow', 'Normal', 'Fast'],
   nado: { reta: 'Runs straight', aberto: 'Wide glide', fechado: 'Tight swim' },
-  semNado: (inteira) => inteira ? 'It does not wobble. Choose 2 or 3 sections to make it swim.' : 'With this shape and these weights, the sections do not start to swing.',
+  semNado: (inteira) => inteira ? 'It does not wobble. Add a diving lip or choose 2 or 3 sections.' : 'With this shape and these weights, the sections do not start to swing.',
   bate: (vezes) => `Beats its tail ${vezes} times per second.`,
   varre: (cm) => `Sweeps ${cm} cm side to side.`,
   corre: (graus, cima) => `Nose ${graus}° ${cima ? 'up' : 'down'}.`,
+  desce: { funda: 'Dives', rasa: 'Does not dive' },
+  fundura: (m, linha, fio) => `Gets down to about ${m} m, on ${linha} m of ${fio} mm line.`,
+  naSuperficie: 'The lip cannot beat the buoyancy: it runs at the surface.',
+  balanca: (vezes) => `Wobbles about ${vezes} times per second; the width on screen is only for show.`,
   puxadaA: (ms) => `Pulled at ${ms} m/s. An estimate, not yet checked in water.`,
 
   corte: 'Lure cutaway. Drag the parts and the handles.',
@@ -216,6 +230,9 @@ const en: Textos = {
   moverCorte: (n) => `Move joint ${n}`,
   partes: 'Body sections',
   quantasPartes: ['One piece', '2 sections', '3 sections'],
+  barbela: 'Diving lip',
+  puxarBarbela: 'Pull the tip of the lip',
+  angulo: 'Angle',
   adicionar: { chumbo: 'Add weight', garateia: 'Add treble hook', argola: 'Add split ring' },
 
   corpo: 'Body',
@@ -245,7 +262,7 @@ const en: Textos = {
   aguas: { doce: 'Fresh', salgada: 'Salt' },
 
   ignora: 'What this calculation leaves out',
-  ignorado: 'Current, diving lip, trapped air and water getting into the body. When still, the rocking motion is only for show: the program calculates the position where the lure comes to rest. On the retrieve, the swim comes from the forces of the water, in a straight line at constant speed, leaving out rod twitches and roll. One-piece lures without a lip usually sway a little in the water, and the calculation shows them straight. Visibility is approximate: it shows the lure from about 10 cm away, as a camera would see it, not as a fish does.',
+  ignorado: 'Current, trapped air and water getting into the body. When still, the rocking motion is only for show: the program calculates the position where the lure comes to rest. On the retrieve, the swim comes from the forces of the water, in a straight line at constant speed, leaving out rod twitches and roll. One-piece lures without a lip usually sway a little in the water, and the calculation shows them straight. With a lip, depth and rhythm are calculated, but the width of the wobble is not: the screen uses that of a lure measured in a tank. On jointed lures, the lip counts for the depth but not for the swim. Visibility is approximate: it shows the lure from about 10 cm away, as a camera would see it, not as a fish does.',
   outraLingua: 'Português',
 
   salvarImprimir: 'Save and print',
@@ -263,13 +280,15 @@ const en: Textos = {
   abrirArquivo: 'Open file',
   impressao: '3D printing',
   sobreImpressao: (mm, partes) => `One STL with ${partes === 1 ? 'both halves' : `the ${partes} sections, each in two halves`}, with room for the weights and holes for the screw eyes: ${mm} mm wide and 8 mm deep.`,
-  montagem: (partes) => [
+  montagem: (partes, barbela) => [
     'Print with the cut side on the bed, the way it comes.',
     `Cut ${partes === 1 ? 'two' : 2 * partes} 5 mm pieces of 1.75 mm filament. They are the pins that line up the halves.`,
     ...(partes > 1 ? ['For each joint, get one 1.2 mm steel wire, as long as the channel, and two screw eyes with rings up to 5 mm wide.'] : []),
+    ...(barbela ? ['Print the diving lip, which comes flat and separate, at 100% infill. Do not weigh it with the body.'] : []),
     `Weigh ${partes === 1 ? 'both' : 'all the'} halves together with the screw eyes, the pins${partes > 1 ? ' and the wires' : ''} and type it in “I weighed the body on a scale”. The printer does not fill it exactly like the calculation.`,
     'Put the weights in the cavities, and the screw eyes and the pins in the holes.',
     ...(partes > 1 ? ['Glue the tail first. Then run the wire through its rings, lying flat, fit it into the section in front and glue that one. Keep glue out of the slots.'] : ['Glue the halves.']),
+    ...(barbela ? ['Put glue on the foot of the lip and push it all the way in, well centered. If it is too tight, sand the foot.'] : []),
     'Seal it well, so no water gets in.',
   ],
   baixarStl: 'Download STL',
@@ -303,6 +322,7 @@ const en: Textos = {
     'furos-perto': 'the screw eye hole passes too close to another hole. Move the two pieces apart.',
     'articulacao-fina': 'The body is too thin for the joint. Make this part thicker or move the joint to a thicker spot.',
     'articulacao-perto': 'it is too close to the joint and its screw eye, which goes 8 mm into the section behind. Move it away.',
+    'barbela-nao-cabe': 'The diving lip has nowhere to fit. Make the nose thicker, change its angle or move away whatever is close.',
     'nao-gerou': 'The file could not be generated. Check your connection or change the lure a little, and try again.',
   },
 }

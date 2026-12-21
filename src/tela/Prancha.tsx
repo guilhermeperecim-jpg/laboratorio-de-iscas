@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type PointerEvent } from 'react'
+import { ESPESSURA, lugarDaBarbela } from '../forma/barbela.ts'
 import { alturaDoLado, raioRelativo, VAO, type FormaCorpo } from '../forma/malha.ts'
-import type { Resultado } from '../simular.ts'
+import { BARBELA, type Resultado } from '../simular.ts'
 import { ALCANCE } from '../projeto/formato.ts'
 import type { Acao, Estado } from './estado.ts'
 import { nomeDaPeca, numero, type Textos } from './textos.ts'
@@ -10,7 +11,7 @@ interface Vista { x: number; y: number; w: number; h: number }
 
 const ALCAS = ['nariz', 'cauda', 'dorso', 'ventre'] as const
 type Alca = (typeof ALCAS)[number]
-type Pego = { alca: Alca } | { peca: number } | { corte: number }
+type Pego = { alca: Alca } | { peca: number } | { corte: number } | { barbela: true }
 /** `vista` e `forma` do começo do arraste: o desenho não anda enquanto a pessoa puxa, e ir e voltar não acumula erro. */
 interface Arraste { pego: Pego; vista: Vista; forma: FormaCorpo; dx: number; dy: number }
 
@@ -25,10 +26,21 @@ const deitada = (a: Alca) => a === 'nariz' || a === 'cauda'
 /** A alça da barriga fica atrás do ponto mais alto, longe da garateia. */
 const lugarDoVentre = (f: FormaCorpo) => f.pico + (1 - f.pico) * 0.4
 
+/** No desenho, y cresce para baixo. `mais` mm além da ponta. */
+function pontaDaBarbela(f: FormaCorpo, mais: number): [number, number] | null {
+  const lugar = lugarDaBarbela(f)
+  if (!lugar) return null
+  const s = f.barbela!.comprimento + mais
+  return [lugar.raiz[0] + s * lugar.direcao[0], -lugar.raiz[2] - s * lugar.direcao[2]]
+}
+
 function enquadrar(f: FormaCorpo): Vista {
-  const w = f.comprimento * 1.2 + 24
-  const h = Math.max(f.altura + 30, w * 0.36)
-  return { x: (f.comprimento - w) / 2, y: -alturaDoLado(f, 1) - (h - f.altura - 12) / 2, w, h }
+  const [xp, yp] = pontaDaBarbela(f, 0) ?? [0, 0]
+  // A barbela pode passar do nariz e da barriga.
+  const inicio = Math.min(0, xp), dorso = alturaDoLado(f, 1), alto = dorso + Math.max(alturaDoLado(f, -1), yp)
+  const w = (f.comprimento - inicio) * 1.2 + 24
+  const h = Math.max(alto + 30, w * 0.36)
+  return { x: (inicio + f.comprimento - w) / 2, y: -dorso - (h - alto - 12) / 2, w, h }
 }
 
 function contorno(f: FormaCorpo): string {
@@ -69,6 +81,9 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
   /** A alça da articulação fica embaixo, uma linha depois da alça da barriga: as duas podem cair no mesmo lugar. */
   const alcaDoCorte = (i: number): [number, number] => [cortes[i].x, cortes[i].ventre + 36 * px]
 
+  const raiz = lugarDaBarbela(f)?.raiz
+  const pontaFina = pontaDaBarbela(f, 0), alcaDaBarbela = pontaDaBarbela(f, 18 * px)
+
   const ponto = (e: PointerEvent) => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse())
 
   /** As áreas de toque se sobrepõem, então vale o que estiver mais perto do dedo, e não o que está por cima. */
@@ -79,6 +94,7 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
       ...isca.pecas.map(({ posicao: [x, , z] }, peca) => ({ pego: { peca }, x, y: -z })),
       ...ALCAS.map((alca) => ({ pego: { alca }, x: alcas[alca][0], y: alcas[alca][1] })),
       ...cortes.map((_, corte) => ({ pego: { corte }, x: alcaDoCorte(corte)[0], y: alcaDoCorte(corte)[1] })),
+      ...(alcaDaBarbela ? [{ pego: { barbela: true } as const, x: alcaDaBarbela[0], y: alcaDaBarbela[1] }] : []),
     ]
     const longe = (o: { x: number; y: number }) => Math.hypot(o.x - p.x, o.y - p.y)
     const { pego, x, y } = opcoes.reduce((a, b) => (longe(b) < longe(a) ? b : a))
@@ -94,10 +110,28 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
     const [x, y] = [p.x + arraste.dx, p.y + arraste.dy]
     if ('peca' in pego) agir({ tipo: 'mover-peca', indice: pego.peca, x, z: -y })
     else if ('corte' in pego) agir({ tipo: 'mover-corte', indice: pego.corte, lugar: x / f.comprimento })
+    else if ('barbela' in pego) puxarBarbela(x, y)
     else if (pego.alca === 'cauda') puxar('cauda', x - FOLGA * px)
     else if (pego.alca === 'nariz') puxar('nariz', arraste.forma.comprimento - (x + FOLGA * px))
     else if (pego.alca === 'dorso') puxar('dorso', -y - 14 * px, x / f.comprimento)
     else puxar('ventre', (y - 14 * px) / raioRelativo(f, ventreU))
+  }
+
+  function puxarBarbela(x: number, y: number) {
+    if (!raiz) return
+    const [frente, baixo] = [raiz[0] - x, y + raiz[2]]
+    // Acima da barriga ou atrás da raiz, fica no ângulo mais próximo.
+    const angulo = Math.round((Math.atan2(Math.max(0, baixo), frente) * 180) / Math.PI)
+    agir({ tipo: 'mudar-barbela', mudanca: { comprimento: meio(Math.hypot(frente, baixo) - 18 * px), angulo } })
+  }
+
+  function teclaNaBarbela(e: KeyboardEvent) {
+    const passo = e.shiftKey ? 5 : 1, b = f.barbela
+    const mudanca = b && { ArrowLeft: { comprimento: b.comprimento + passo }, ArrowRight: { comprimento: b.comprimento - passo }, ArrowDown: { angulo: b.angulo + passo }, ArrowUp: { angulo: b.angulo - passo } }[e.key]
+    if (arraste || !mudanca) return
+    e.preventDefault()
+    comecarTecla(e)
+    agir({ tipo: 'mudar-barbela', mudanca })
   }
 
   /** `valor` em mm: o comprimento, ou a altura do lado puxado. */
@@ -162,6 +196,7 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
     agir({ tipo: 'mover-corte', indice: i, lugar: (cortes[i].x + lado * (e.shiftKey ? 5 : 1)) / f.comprimento })
   }
 
+  const medidaDaBarbela = f.barbela && `${numero(t, f.barbela.comprimento)} mm, ${numero(t, f.barbela.angulo, 0)}°`
   const errada = resultado?.estado === 'erro' ? resultado.peca : bloqueada
   const centros = resultado && resultado.estado !== 'erro' ? resultado : null
   const nomes: Record<Alca, string> = { nariz: t.puxarNariz, cauda: t.puxarCauda, dorso: t.puxarDorso, ventre: t.puxarVentre }
@@ -173,6 +208,7 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
       onPointerMove={mover} onLostPointerCapture={terminar}
     >
       <g transform={`translate(${desvio})`}>
+        {raiz && pontaFina && <path className="barbela" d={`M${raiz[0]} ${-raiz[2]}L${pontaFina}`} strokeWidth={Math.max(ESPESSURA, 3 * px)} />}
         <path className="corpo" d={caminho} strokeWidth={2 * px} />
         <line className="eixo" x2={f.comprimento} strokeWidth={px} strokeDasharray={`${6 * px} ${5 * px}`} />
 
@@ -244,13 +280,24 @@ export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
           </g>
         ))}
 
+        {alcaDaBarbela && f.barbela && (
+          <g
+            className="alca em-volta" transform={`translate(${alcaDaBarbela})`} role="slider" tabIndex={0} aria-label={t.puxarBarbela}
+            aria-valuenow={Math.round(f.barbela.angulo)} aria-valuemin={BARBELA.angulo[0]} aria-valuemax={BARBELA.angulo[1]} aria-valuetext={medidaDaBarbela}
+            onPointerDown={pegar} onKeyDown={teclaNaBarbela} onKeyUp={soltarTecla} onBlur={soltarTecla}
+          >
+            <circle className="toque" r={DEDO * px} />
+            <path strokeWidth={2.2} vectorEffect="non-scaling-stroke" transform={`scale(${px})`} d="M-6-4-10 0l4 4M6-4 10 0 6 4M-4-6 0-10l4 4M-4 6 0 10l4-4" />
+          </g>
+        )}
+
         {pego && (
           <text
             className="medida-viva" fontSize={15 * px} strokeWidth={4 * px} textAnchor="middle"
-            x={'peca' in pego ? isca.pecas[pego.peca].posicao[0] : 'corte' in pego ? cortes[pego.corte].x : alcas[pego.alca][0]}
+            x={'peca' in pego ? isca.pecas[pego.peca].posicao[0] : 'corte' in pego ? cortes[pego.corte].x : 'barbela' in pego ? raiz?.[0] : alcas[pego.alca][0]}
             y={('alca' in pego ? alcas[pego.alca][1] : -alturaDoLado(f, 1)) - 14 * px}
           >
-            {numero(t, 'peca' in pego ? isca.pecas[pego.peca].posicao[0] : 'corte' in pego ? cortes[pego.corte].x : deitada(pego.alca) ? f.comprimento : f.altura)} mm
+            {'barbela' in pego ? medidaDaBarbela : `${numero(t, 'peca' in pego ? isca.pecas[pego.peca].posicao[0] : 'corte' in pego ? cortes[pego.corte].x : deitada(pego.alca) ? f.comprimento : f.altura)} mm`}
           </text>
         )}
       </g>

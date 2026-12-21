@@ -1,6 +1,6 @@
-import { raioRelativo, VAO } from '../forma/malha.ts'
-import { ferragem } from '../pecas.ts'
 import type { Isca, Resultado } from '../simular.ts'
+import { ATRITO, DE_LADO, DEVOLVE, fatiar, GARATEIA } from './fatias.ts'
+import { descer, equilibrar, pesoDeVolta, ritmo } from './mergulho.ts'
 
 /**
  * Nado da isca puxada pelo nariz, visto de cima: partes rígidas ligadas por pinos em pé.
@@ -8,46 +8,11 @@ import type { Isca, Resultado } from '../simular.ts'
  * (teoria do corpo esbelto, de Lighthill) e pelo arrasto de quem anda de lado. O balanço não é imposto:
  * ou nasce destas forças, ou a isca vai reta. Contas em metro, quilo e segundo.
  */
-const FATIAS = 32
 const PASSO = 0.002
-const RO = { doce: 998, salgada: 1025 }
-/** Arrasto de lado, atrito ao longo do corpo e arrasto da garateia. */
-const DE_LADO = 1.1, ATRITO = 0.012, GARATEIA = 1.1
-/** Onde o corpo afina, a água descola e só devolve parte da força. */
-const DEVOLVE = 0.3
-/** Área de frente de uma garateia de 1,2 g. */
-const AREA_GARATEIA = 35e-6
 /** Da isca à ponta da vara; de 0,4 a 10 m, o nado das articuladas quase não muda. */
 const LINHA = 1.5
 /** Quanto uma parte vira em relação à outra antes de as faces encostarem. */
 export const LIMITE = Math.PI / 6
-
-interface Fatia { parte: number; braco: number; massa: number; agua: number; muda: number; alto: number; largo: number; volta: number; gancho: number; x: number }
-
-function fatiar(isca: Isca) {
-  const f = isca.forma, L = f.comprimento / 1000, ds = L / FATIAS
-  const raio = (u: number) => (u <= 0 || u >= 1 ? 0 : raioRelativo(f, u))
-  /** Massa de água que um metro de corpo leva junto ao andar de lado. */
-  const agua = (u: number) => (RO[isca.agua] * Math.PI * ((f.altura / 1000) * raio(u)) ** 2) / 4
-  const pinos = [0, ...(f.cortes ?? []).map((c) => c * L - VAO.pino / 1000)]
-  const meios = Array.from({ length: FATIAS }, (_, k) => (k + 0.5) / FATIAS)
-  const areas = meios.map((u) => raio(u) ** 2), soma = areas.reduce((a, b) => a + b)
-  const c = isca.corpo
-  const massaCorpo = (c.tipo === 'medido' ? c.massa : (Math.PI / 4) * f.altura * f.largura * soma * (f.comprimento / FATIAS) * (c.densidade / 1000) * c.preenchimento) / 1000
-  const fatias = meios.map((u, k): Fatia => {
-    const x = u * L, parte = pinos.filter((p) => x > p).length - 1
-    return {
-      parte, x, braco: x - pinos[parte], massa: (massaCorpo * areas[k]) / soma, agua: agua(u), muda: agua((k + 1) / FATIAS) - agua(k / FATIAS),
-      alto: (f.altura / 1000) * raio(u), largo: (f.largura / 1000) * raio(u), volta: ((Math.PI * (f.altura + f.largura)) / 2000) * raio(u), gancho: 0,
-    }
-  })
-  for (const p of [...isca.pecas, ...ferragem(f, c.tipo === 'medido')]) {
-    const fatia = fatias[Math.max(0, Math.min(FATIAS - 1, Math.floor((p.posicao[0] / f.comprimento) * FATIAS)))]
-    fatia.massa += p.massa / 1000
-    if (p.tipo === 'pendurado' && p.modelo === 'garateia') fatia.gancho += AREA_GARATEIA * Math.cbrt(p.massa / 1.2) ** 2
-  }
-  return { fatias, ds, L, ro: RO[isca.agua], tamanhos: pinos.map((p, i) => (pinos[i + 1] ?? L) - p) }
-}
 
 /** Resolve M·x = f, com M simétrica e positiva. */
 function resolver(M: Float64Array[], f: ArrayLike<number>): number[] {
@@ -148,6 +113,8 @@ export interface NadoMedido {
   nariz: number
   /** Graus; positiva com o nariz para cima. */
   inclinacao: number
+  /** Só com barbela: metros abaixo da superfície e idas e voltas por segundo. */
+  barbela?: { fundura: number; vezes: number }
 }
 
 const T_SOLTA = 4, T_MEDE = 8
@@ -166,32 +133,9 @@ export function medirNado(isca: Isca, U: number, r: Extract<Resultado, { postura
   const folga = largura(dobras) / 6
   let lado = 0, trocas = 0
   for (const d of dobras) if (Math.abs(d) > folga && Math.sign(d) !== lado) { lado = Math.sign(d); trocas++ }
-  const inclinacao = inclinar(isca, U, r)
+  const forcas = equilibrar(isca, U, r), { inclinacao } = forcas, f = isca.forma
+  const barbela = f.barbela && { fundura: descer(forcas, U), vezes: ritmo(pesoDeVolta(isca, r), U, f.barbela.comprimento) }
   // Menos que isto é a linha se acertando, e não a isca nadando.
-  if (largura(dobras) < 0.1) return { vezes: 0, varre: 0, nariz: 0, inclinacao }
-  return { vezes: trocas / 2 / T_MEDE, varre: largura(caudas), nariz: largura(narizes), inclinacao }
-}
-
-/** Ângulo em que o peso debaixo d'água e a força da água se equilibram em torno do nariz. */
-function inclinar(isca: Isca, U: number, r: Extract<Resultado, { postura: unknown }>): number {
-  if (r.estado === 'boia') return 0
-  const { fatias, ds, ro } = fatiar(isca)
-  const g = 9.81, massa = r.massa / 1000, deslocada = massa + r.faltaParaSuspensa / 1000
-  const [xm, , zm] = r.centroMassa, [xv, , zv] = r.centroVolume
-  const agua = (s: Fatia) => (ro * Math.PI * s.largo ** 2) / 4
-  /** Positivo: a cauda desce. */
-  const torque = (a: number) => {
-    const c = Math.cos(a), z = Math.sin(a)
-    let t = (g * (massa * (xm * c + zm * z) - deslocada * (xv * c + zv * z))) / 1000
-    fatias.forEach((s, k) => {
-      const w = U * z, muda = agua(s) - (k ? agua(fatias[k - 1]) : 0)
-      t -= s.x * (0.5 * ro * DE_LADO * s.largo * ds * Math.abs(w) * w + (muda > 0 ? 1 : DEVOLVE) * muda * U * c * w + 0.5 * ro * GARATEIA * s.gancho * U * w)
-    })
-    return t
-  }
-  const lado = Math.sign(torque(0))
-  if (!lado) return 0
-  let a = 0
-  while (a < 80 && Math.sign(torque((lado * a * Math.PI) / 180)) === lado) a += 0.25
-  return lado * a
+  if (largura(dobras) < 0.1) return { vezes: 0, varre: 0, nariz: 0, inclinacao, barbela }
+  return { vezes: trocas / 2 / T_MEDE, varre: largura(caudas), nariz: largura(narizes), inclinacao, barbela }
 }

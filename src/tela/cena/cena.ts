@@ -5,7 +5,7 @@ import type { Peca } from '../../fisica/massa.ts'
 import type { Resultado } from '../../simular.ts'
 import type { Projeto } from '../../projeto/formato.ts'
 import { parado, passoCorpo, passoGarateia, passoMola, type Alvo, type Corpo3D, type Mola } from '../movimento.ts'
-import { ANEIS, criarCasco, geometriaArgola, geometriaGarateia, geometriaPitao } from './modelo.ts'
+import { ANEIS, criarCasco, geometriaArgola, geometriaBarbela, geometriaGarateia, geometriaPitao } from './modelo.ts'
 import { criarCorrente } from './corrente.ts'
 import { orientar } from './orientacao.ts'
 import { ambiente, type CorDaAgua, type Luz } from './ambiente.ts'
@@ -21,6 +21,8 @@ const OLHO = { u: 0.115, z: 0.32 }
 const DO_ALTO = 0.95
 /** E a isca corre um pouco de viés, para a linha passar por baixo do texto. */
 const VIES = 0.26
+/** Quanto a isca com barbela gira e guina para cada lado: a medida no ensaio em tanque, e não uma conta. */
+const BALANCO = (15 * Math.PI) / 180
 
 interface Presa { parte: number; pitao: T.Mesh; pendente: T.Group; malha: T.Mesh; x: Mola; z: Mola; antes: T.Vector3 | null; atras: number }
 
@@ -56,7 +58,10 @@ export class Cena {
   private rotulo = document.createElement('span')
   private corrente = criarCorrente()
   /** Em m/s: a escolhida e a do momento. `quanto` vai de 0, parada, a 1, recolhendo. */
-  private puxada = { alvo: 0, agora: 0, quanto: 0, inclinacao: 0, varre: 40, segue: 0 }
+  private puxada = { alvo: 0, agora: 0, quanto: 0, inclinacao: 0, varre: 40, segue: 0, ritmo: 0 }
+  /** Balanço de quem tem barbela: em que ponto da volta está, e quanto gira e guina agora. */
+  private volta = { fase: 0, gira: 0, guina: 0 }
+  private barbela = new T.Mesh(new T.BufferGeometry(), molhar(new T.MeshPhysicalMaterial({ color: 0xe4f1f2, roughness: 0.08, clearcoat: 1, transparent: true, opacity: 0.55, side: T.DoubleSide })))
   private nado: Nado | null = null
   /** Orientação da isca sem o balanço do nado. */
   private reta = new T.Quaternion()
@@ -93,6 +98,8 @@ export class Cena {
     this.mesa.rotation.order = 'XYZ'
     this.arco.frustumCulled = false
     this.criarOlhos()
+    this.barbela.renderOrder = 3
+    this.corpo.add(this.barbela)
 
     const tela = this.gl.domElement
     this.rotulo.className = 'rotulo-angulo'
@@ -111,7 +118,11 @@ export class Cena {
   mostrar(p: Projeto) {
     if (p === this.projeto) return
     const forma = p.isca.forma
-    if (forma !== this.projeto?.isca.forma) this.dividir(forma)
+    if (forma !== this.projeto?.isca.forma) {
+      this.dividir(forma)
+      this.barbela.visible = !!forma.barbela
+      if (forma.barbela) { this.barbela.geometry.dispose(); this.barbela.geometry = geometriaBarbela(forma) }
+    }
     if (p.isca !== this.projeto?.isca && this.nado) this.nado = criarNado(p.isca, this.nado)
     this.pele.pintar(p.pintura, p.acabamento, forma)
     this.projeto = p
@@ -134,9 +145,9 @@ export class Cena {
   }
 
   /** `velocidade` em m/s; zero volta a isca ao repouso. `medido` ajusta o enquadramento e a inclinação. */
-  recolher(velocidade: number, medido: { inclinacao: number; varre: number; nariz: number } | null) {
+  recolher(velocidade: number, medido: { inclinacao: number; varre: number; nariz: number; barbela?: { vezes: number } } | null) {
     this.puxada.alvo = velocidade
-    if (medido) { this.puxada.inclinacao = medido.inclinacao; this.puxada.varre = Math.max(medido.varre, medido.nariz) }
+    if (medido) { this.puxada.inclinacao = medido.inclinacao; this.puxada.varre = Math.max(medido.varre, medido.nariz); this.puxada.ritmo = medido.barbela?.vezes ?? 0 }
     this.acordar()
   }
 
@@ -393,7 +404,8 @@ export class Cena {
     // Entre o cabeçalho e os botões, onde a isca recolhida corre.
     const [teto, chao] = celular ? [98, h - 110] : [96, h - 58]
     // Nas curvas muito largas a isca ficaria pequena demais: ali a câmera anda de lado com ela.
-    const faixa = Math.min(u.varre, 0.9 * f.comprimento)
+    const guinando = f.barbela && partes(f) === 1 && !calmo
+    const faixa = guinando ? f.comprimento * Math.sin(BALANCO + (celular ? 0 : VIES)) : Math.min(u.varre, 0.9 * f.comprimento)
     const maior = Math.min(w / (celular ? 118 : 200), (w * (celular ? 0.8 : 0.52)) / f.comprimento)
     const pxParada = Math.min(maior, ...(fundo ? [(livre * 0.92) / (2 * metade + 24)] : [livre / (centro + metade + 22), (h * linhaParada - (celular ? 84 : 44)) / Math.max(1, metade - centro + 4)]))
     const px = puxando ? Math.min(maior, (chao - teto) / ((faixa + f.largura) * Math.sin(DO_ALTO) + (f.altura + 20) * Math.cos(DO_ALTO))) : pxParada
@@ -425,6 +437,11 @@ export class Cena {
     }
     if (u.quanto > 0 && !calmo) (this.nado ??= criarNado(this.projeto.isca)).passo(dt, u.agora)
     else this.nado = null
+    // A articulada já nada pelas forças da água; a inteira gira e guina no ritmo calculado, um quarto de volta fora de passo.
+    const forca = guinando ? BALANCO * u.quanto : 0
+    this.volta.fase += 2 * Math.PI * u.ritmo * Math.min(dt, 0.1)
+    this.volta.gira = forca * Math.sin(this.volta.fase)
+    this.volta.guina = forca * Math.cos(this.volta.fase)
     const desvio = u.quanto * (this.nado?.lado ?? 0), meia = 0.55 * faixa
     u.segue = Math.max(desvio - meia, Math.min(desvio + meia, u.segue * Math.exp(-0.4 * dt)))
     this.posicionar(calmo ? 1 : 1 - Math.exp(-4 * dt))
@@ -461,11 +478,13 @@ export class Cena {
   private posicionar(quanto: number) {
     const f = this.projeto!.isca.forma
     this.torto = orientar(this.reta, this.estado.cima, quanto)
-    const centro = new T.Vector3(f.comprimento / 2, 0, 0).applyQuaternion(this.reta)
+    // Com barbela, guina em torno do meio do corpo.
+    const { gira, guina } = this.volta
+    const centro = new T.Vector3(f.comprimento / 2, 0, 0).applyQuaternion(this.reta).applyAxisAngle(Y, guina)
     // O nado gira cada parte em torno do nariz ou do pino da frente dela.
     const forca = this.puxada.quanto, angulos = this.nado?.angulos ?? []
     this.corpo.position.set(-centro.x, -centro.y - this.estado.nivel.x, -centro.z - forca * (this.nado?.lado ?? 0))
-    this.corpo.quaternion.setFromAxisAngle(Y, forca * (angulos[0] ?? 0)).multiply(this.reta)
+    this.corpo.quaternion.setFromAxisAngle(Y, forca * (angulos[0] ?? 0) + guina).multiply(this.reta).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), gira))
     this.corpo.updateMatrix()
     this.elos.forEach(({ grupo, matriz }, k) => {
       if (!k) { matriz.copy(grupo.matrix); return }

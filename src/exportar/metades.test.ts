@@ -188,3 +188,24 @@ test.each<[string, Isca, object]>([
 ])('bloqueia: %s', (_, i, esperado) => {
   expect(gerarImpressao(m, i)).toEqual({ ok: false, ...esperado })
 })
+
+const BARBELA = { comprimento: 20, largura: 18, angulo: 40 }
+test.each(Object.entries(EXEMPLOS))('no exemplo %s, a barbela sai deitada, separada e do tamanho do encaixe', (_, exemplo) => {
+  const forma = { ...exemplo.forma, barbela: { ...BARBELA, largura: exemplo.forma.largura, angulo: 45 } }
+  const pecas = pecasFechadas(abrirStl(gerarImpressao(m, { ...exemplo, forma })))
+  expect(pecas).toHaveLength(2 * partes(forma) + 1)
+  const [placa, ...metades] = pecas.sort((a, b) => faixa(a, 0)[0] - faixa(b, 0)[0])
+  expect(faixa(placa, 2)[0]).toBeCloseTo(0, 5)
+  expect(faixa(placa, 2)[1]).toBeCloseTo(1.6, 5)
+  expect(faixa(metades.flat(), 0)[0] - faixa(placa, 0)[1]).toBeGreaterThan(3)
+  const lingueta = faixa(placa, 0)[1] - faixa(placa, 0)[0] - 20
+  expect(lingueta).toBeGreaterThan(2.5)
+  // O encaixe tira do corpo um pouco mais do que a lingueta ocupa.
+  const semEncaixe = volume(abrirStl(gerarImpressao(m, exemplo)))
+  expect(semEncaixe - metades.reduce((s, x) => s + volume(x), 0)).toBeGreaterThan(20)
+})
+
+test('a barbela não encaixa em cima de um chumbo nem num nariz fino', () => {
+  expect(gerarImpressao(m, isca([chumbo(2, [16, 0, -2])], { barbela: BARBELA }))).toEqual({ ok: false, motivo: 'barbela-nao-cabe' })
+  expect(gerarImpressao(m, isca([], { barbela: BARBELA, altura: 8, largura: 6, nariz: 2 }))).toEqual({ ok: false, motivo: 'barbela-nao-cabe' })
+})

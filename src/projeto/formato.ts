@@ -1,7 +1,7 @@
 import type { Peca, PesoCorpo } from '../fisica/massa.ts'
 import { alturaDoLado, raioRelativo, type FormaCorpo } from '../forma/malha.ts'
 import { argola, chumbo, garateia } from '../pecas.ts'
-import { CORTES, type Isca } from '../simular.ts'
+import { BARBELA, CORTES, type Isca } from '../simular.ts'
 
 export type Pintura = 'tucunare' | 'lambari' | 'osso'
 export type Acabamento = 'fosca' | 'verniz' | 'cromada' | 'holografica'
@@ -36,13 +36,13 @@ export function encaixar(f: FormaCorpo, p: Peca, x: number, z: number): Peca {
 
 /** Só o que a pessoa escolhe: diâmetro do chumbo e volume do aço são recalculados ao abrir. */
 export function resumir({ isca, pintura, acabamento }: Projeto) {
-  const { comprimento, altura, largura, pico, nariz, cauda, ventre, cortes } = isca.forma
+  const { comprimento, altura, largura, pico, nariz, cauda, ventre, cortes, barbela: b } = isca.forma
   return {
     versao: VERSAO,
     pintura,
     acabamento,
     agua: isca.agua,
-    forma: { comprimento, altura, largura, pico, nariz, cauda, ventre, ...(cortes?.length ? { cortes } : {}) },
+    forma: { comprimento, altura, largura, pico, nariz, cauda, ventre, ...(cortes?.length ? { cortes } : {}), ...(b ? { barbela: { comprimento: b.comprimento, largura: b.largura, angulo: b.angulo } } : {}) },
     corpo: isca.corpo.tipo === 'medido' ? { massa: isca.corpo.massa } : { densidade: isca.corpo.densidade, preenchimento: isca.corpo.preenchimento },
     pecas: isca.pecas.map((p) => {
       if (p.tipo === 'livre') throw new Error('Peso livre ainda não existe na tela')
@@ -82,6 +82,8 @@ export function conferir(o: any): Leitura {
   if (!Array.isArray(cortes) || cortes.length > CORTES.maximo) throw new Error('articulações')
   if (cortes.length) forma.cortes = cortes.map((c) => numero(c, CORTES.faixa))
   if (forma.cortes?.some((c, i, todos) => i > 0 && c - todos[i - 1] < CORTES.entre - 1e-6)) throw new Error('articulações juntas')
+  const b = o.forma.barbela
+  if (b != null) forma.barbela = { comprimento: numero(b.comprimento, BARBELA.comprimento), largura: numero(b.largura, BARBELA.largura), angulo: numero(b.angulo, BARBELA.angulo) }
   const corpo: PesoCorpo = 'massa' in o.corpo
     ? { tipo: 'medido', massa: numero(o.corpo.massa, MASSA.corpo) }
     : { tipo: 'estimado', densidade: numero(o.corpo.densidade, [0.1, 5]), preenchimento: numero(o.corpo.preenchimento, PREENCHIMENTO) }

@@ -1,4 +1,5 @@
 import type { Pendurado, PesoInterno, PesoLivre } from './fisica/massa.ts'
+import { pesarBarbela } from './forma/barbela.ts'
 import { raioRelativo, VAO, type FormaCorpo, type V3 } from './forma/malha.ts'
 
 /** g/mm³ */
@@ -19,11 +20,16 @@ export const argola = pendurado('argola')
 const OLHAIS = 0.36
 /** Os dois rasgos por onde os olhais entram, em mm³. */
 const RASGOS = 178
-/** O que cada articulação põe e tira do corpo: olhais e pino de aço, nos rasgos, que enchem de água. */
+/**
+ * A barbela, que nunca vai na balança com o corpo, e o que cada articulação põe e tira dele:
+ * olhais e pino de aço, nos rasgos, que enchem de água.
+ */
 export function ferragem(f: FormaCorpo, naBalanca: boolean): PesoLivre[] {
-  return (f.cortes ?? []).map((c) => {
+  const barbela = pesarBarbela(f)
+  const juntas = (f.cortes ?? []).map((c): PesoLivre => {
     const x = c * f.comprimento - VAO.pino
     const aco = OLHAIS + Math.PI * 0.6 ** 2 * f.altura * raioRelativo(f, x / f.comprimento) * ACO
     return { tipo: 'livre', massa: naBalanca ? 0 : aco, volume: aco / ACO - RASGOS, posicao: [x, 0, 0] }
   })
+  return barbela ? [...juntas, barbela] : juntas
 }

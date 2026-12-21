@@ -1,12 +1,13 @@
 import type { Manifold, ManifoldToplevel } from 'manifold-3d'
 import type { Peca, Pendurado, PesoInterno } from '../fisica/massa.ts'
+import { contornoDaBarbela, ESPESSURA, larguraDaLingueta, lugarDaBarbela } from '../forma/barbela.ts'
 import { alturaDoLado, alturaDosOlhais, dentroDoCorpo, gerarMalha, gerarParte, partes, pontas, raioRelativo, VAO, type FormaCorpo, type V3 } from '../forma/malha.ts'
 import { diametroChumbo } from '../pecas.ts'
 import type { Isca } from '../simular.ts'
 import { FOLGAS, OPCOES, type Folgas } from './folgas.ts'
 import { escreverStl } from './stl.ts'
 
-export type Bloqueio = 'parede-fina' | 'pesos-perto' | 'furo-na-parede' | 'furo-no-peso' | 'furos-perto' | 'articulacao-fina' | 'articulacao-perto' | 'nao-gerou'
+export type Bloqueio = 'parede-fina' | 'pesos-perto' | 'furo-na-parede' | 'furo-no-peso' | 'furos-perto' | 'articulacao-fina' | 'articulacao-perto' | 'barbela-nao-cabe' | 'nao-gerou'
 /** `pinos` é quantos alinham as duas metades de cada parte: 2, ou 0 se faltaram em alguma. */
 export type Impressao = { ok: true; stl: ArrayBuffer; pinos: number } | { ok: false; motivo: Bloqueio; peca?: number }
 
@@ -23,6 +24,8 @@ const ENTRE_METADES = 5
 const ENTRE_PARTES = 4
 /** Onde a argola do olhal gira em volta do pino da articulação. */
 const RASGO = { raio: 3, alto: 3 }
+/** Quanto a barbela entra no corpo, e quanto o encaixe passa dela em cada medida. */
+const LINGUETA = { fundo: 7, minimo: 3, folga: 0.3 }
 
 const distancia = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
@@ -65,8 +68,19 @@ function articulacao(f: FormaCorpo, corte: number, folgas: Folgas) {
   }
 }
 
+/** O que o encaixe da barbela ocupa, até `fundo` mm para dentro da barriga. */
+function encaixeDaBarbela(f: FormaCorpo, fundo: number) {
+  const { raiz, direcao } = lugarDaBarbela(f)!, largo = larguraDaLingueta(f) + LINGUETA.folga
+  const colunas = Math.ceil(largo), dentro = direcao.map((v) => -v) as V3
+  const pontos = Array.from({ length: 2 * fundo + 1 }, (_, i) => Array.from({ length: colunas + 1 }, (_, j) => {
+    const [x, , z] = andar(raiz, dentro, i / 2)
+    return [x, (j / colunas - 0.5) * largo, z] as V3
+  }))
+  return { largo, raio: (ESPESSURA + LINGUETA.folga) / 2, pontos }
+}
+
 /** Confere as paredes e escolhe onde vão os pinos: um perto de cada ponta de cada parte, ou nenhum se não couberem os dois. */
-function planejar({ forma, pecas }: Isca, folgas: Folgas): { bloqueio: Impressao } | { pinos: V3[]; faltou: boolean } {
+function planejar({ forma, pecas }: Isca, folgas: Folgas): { bloqueio: Impressao } | { pinos: V3[]; faltou: boolean; lingueta: number } {
   const raioFuro = folgas.pitao / 2, raioPino = folgas.pino / 2
   const raioCavidade = (p: PesoInterno) => (p.diametro + folgas.chumbo) / 2
   const superficie = gerarMalha(forma, 400, 256).posicoes
@@ -106,6 +120,20 @@ function planejar({ forma, pecas }: Isca, folgas: Folgas): { bloqueio: Impressao
     }
   }
 
+  let lingueta = 0
+  if (forma.barbela) {
+    for (let fundo = LINGUETA.fundo; !lingueta && fundo >= LINGUETA.minimo; fundo -= 0.5) {
+      const { raio, pontos } = encaixeDaBarbela(forma, fundo)
+      const cabe = pontos.every((fileira, i) => fileira.every((p) =>
+        // Perto da boca o corpo ainda está começando, como nos furos. Quem segura a barbela é o fundo.
+        (i < fundo || material(p) - (i === 2 * fundo ? raio + PAREDE : 0) >= 0) && livre(p, raio) && pecas.every((o) =>
+          o.tipo === 'interno' ? distancia(p, o.posicao) - raioCavidade(o) - raio >= PAREDE
+          : o.tipo === 'livre' || linhaDoFuro(forma, o).every((a) => distancia(p, a) - raioFuro - raio >= PAREDE))))
+      if (cabe) { lingueta = fundo; ocupado.push({ raio, pontos: pontos.flat() }) }
+    }
+    if (!lingueta) return { bloqueio: { ok: false, motivo: 'barbela-nao-cabe' } }
+  }
+
   const linhas = pecas.filter((p) => p.tipo === 'pendurado').map((p) => linhaDoFuro(forma, p))
   const cabe = (p: V3) =>
     livre(p, raioPino) &&
@@ -127,7 +155,7 @@ function planejar({ forma, pecas }: Isca, folgas: Folgas): { bloqueio: Impressao
     const frente = procurar(trecho, false), tras = frente && procurar(trecho, true)
     return frente && tras && tras[0] - frente[0] >= ENTRE_PINOS ? [frente, tras] : []
   })
-  return { pinos: porParte.flat(), faltou: porParte.some((p) => !p.length) }
+  return { pinos: porParte.flat(), faltou: porParte.some((p) => !p.length), lingueta }
 }
 
 /** O WebAssembly não tem coletor de lixo: cada sólido precisa ser solto à mão. */
@@ -157,15 +185,24 @@ function furoDoPino({ Manifold }: ManifoldToplevel, guardar: (m: Manifold) => Ma
   return guardar(guardar(guardar(Manifold.union(partes)).rotate([90, 0, 0])).translate(centro))
 }
 
-/** Corta no plano do meio e deita as metades com o corte na mesa. */
-function cortar({ Manifold }: ManifoldToplevel, guardar: (m: Manifold) => Manifold, furado: Manifold, pinos: number): Impressao {
+/** A barbela deitada na mesa, na frente do nariz, com a ponta virada para longe. */
+function placaDaBarbela({ Manifold }: ManifoldToplevel, guardar: (m: Manifold) => Manifold, f: FormaCorpo, lingueta: number) {
+  const pe = larguraDaLingueta(f) / 2, entra = lingueta - LINGUETA.folga
+  const lado = contornoDaBarbela(f).map(([s, y]): [number, number] => [-s, y])
+  const ponta = lado.pop()!
+  const contorno: [number, number][] = [[entra, pe], ...lado, ponta, ...lado.reverse().map(([x, y]): [number, number] => [x, -y]), [entra, -pe]]
+  return guardar(guardar(Manifold.extrude([contorno], ESPESSURA)).translate([-entra - ENTRE_METADES, 0, 0]))
+}
+
+/** Corta no plano do meio e deita as metades com o corte na mesa; `soltas` já vêm deitadas. */
+function cortar({ Manifold }: ManifoldToplevel, guardar: (m: Manifold) => Manifold, furado: Manifold, pinos: number, soltas: Manifold[] = []): Impressao {
   const [direita, esquerda] = furado.splitByPlane([0, 1, 0], 0).map(guardar)
   const deitar = (metade: Manifold, lado: 1 | -1) => {
     const deitada = guardar(metade.rotate([90 * lado, 0, 0]))
     const { min, max } = deitada.boundingBox()
     return guardar(deitada.translate([0, lado > 0 ? ENTRE_METADES / 2 - min[1] : -ENTRE_METADES / 2 - max[1], -min[2]]))
   }
-  const metades = [deitar(direita, 1), deitar(esquerda, -1)]
+  const metades = [deitar(direita, 1), deitar(esquerda, -1), ...soltas]
   if (metades.some((x) => x.status() !== 'NoError' || x.isEmpty())) return { ok: false, motivo: 'nao-gerou' }
   const pronta = guardar(Manifold.union(metades)).getMesh()
   return { ok: true, stl: escreverStl(pronta.vertProperties, pronta.triVerts), pinos }
@@ -196,13 +233,18 @@ export function gerarImpressao(modulo: ManifoldToplevel, isca: Isca, folgas: Fol
         )
       }
     }
+    if (forma.barbela) {
+      const { raiz, direcao } = lugarDaBarbela(forma)!, { largo, raio } = encaixeDaBarbela(forma, plano.lingueta)
+      const caixa = guardar(guardar(Manifold.cube([plano.lingueta + 4, largo, 2 * raio], true)).translate([plano.lingueta / 2 - 2, 0, 0]))
+      vazios.push(guardar(guardar(caixa.rotate([0, (Math.atan2(direcao[2], -direcao[0]) * 180) / Math.PI, 0])).translate(raiz)))
+    }
     const vazio = vazios.length ? guardar(Manifold.union(vazios)) : null
     const prontas = Array.from({ length: partes(forma) }, (_, k) => {
       const malha = gerarParte(forma, k, k || forma.cortes?.length ? 80 : 160, 128)
       const parte = guardar(new Manifold(new Mesh({ numProp: 3, vertProperties: Float32Array.from(malha.posicoes), triVerts: malha.indices })))
       return guardar((vazio ? guardar(parte.subtract(vazio)) : parte).translate([k * ENTRE_PARTES, 0, 0]))
     })
-    return cortar(modulo, guardar, guardar(Manifold.union(prontas)), plano.faltou ? 0 : 2)
+    return cortar(modulo, guardar, guardar(Manifold.union(prontas)), plano.faltou ? 0 : 2, forma.barbela && [placaDaBarbela(modulo, guardar, forma, plano.lingueta)])
   })
 }
 

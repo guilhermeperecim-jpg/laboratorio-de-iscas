@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSPrope
 import { EXEMPLOS } from '../exemplos.ts'
 import { MAX_PECAS, type Acabamento, type Pintura, type Projeto } from '../projeto/formato.ts'
 import type { Isca, Resultado } from '../simular.ts'
+import { pesarBarbela } from '../forma/barbela.ts'
 import { partes } from '../forma/malha.ts'
 import { Arquivo, type Falha, type Recado } from './Arquivo.tsx'
 import { AGUAS, ambiente, type Cor, type CorDaAgua, type Luz } from './cena/ambiente.ts'
 import { Cena } from './cena/cena.ts'
-import { Corpo, Material, PecaEscolhida } from './Controles.tsx'
+import { Corpo, Material, MedidasDaBarbela, PecaEscolhida } from './Controles.tsx'
 import { reduzir } from './estado.ts'
 import { comecar, useGuardar } from './guardar.ts'
 import { criarMotor, criarMotorDoNado } from './motor.ts'
@@ -33,7 +34,8 @@ function linguaInicial(): Lingua {
 }
 
 const css = (c: Cor) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})`
-const massaDasPecas = (i: Isca) => i.pecas.reduce((s, p) => s + p.massa, 0)
+/** Tudo que não vai na balança com o corpo. */
+const massaDasPecas = (i: Isca) => i.pecas.reduce((s, p) => s + p.massa, pesarBarbela(i.forma)?.massa ?? 0)
 
 export function App() {
   const [lingua, setLingua] = useState(linguaInicial)
@@ -134,6 +136,9 @@ export function App() {
             <label key={i}><input type="radio" name="partes" checked={(isca.forma.cortes?.length ?? 0) === i} onChange={() => agir({ tipo: 'partes', quantas: (i + 1) as 1 | 2 | 3 })} />{nome}</label>
           ))}
         </fieldset>
+        <div className="opcoes liga">
+          <label><input type="checkbox" checked={!!isca.forma.barbela} onChange={(e) => agir({ tipo: 'barbela', tem: e.target.checked })} />{t.barbela}</label>
+        </div>
         <fieldset className="opcoes" aria-label={t.puxada}>
           {VELOCIDADES.map((v, i) => (
             <label key={v}><input type="radio" name="puxada" checked={velocidade === v} onChange={() => setVelocidade(v)} />{t.puxadas[i]}</label>
@@ -184,6 +189,7 @@ export function App() {
               <span><b className="volume">↑</b> {t.centroVolume}</span>
             </span>
           </div>
+          <MedidasDaBarbela t={t} estado={estado} agir={agir} />
         </div>
         <Corpo t={t} estado={estado} agir={agir} />
         <div className="coluna">

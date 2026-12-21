@@ -20,6 +20,15 @@ export interface FormaCorpo {
   ventre: number
   /** Meio de cada articulação, do nariz (0) à cauda (1), em ordem. Sem isto, o corpo é inteiro. */
   cortes?: number[]
+  barbela?: Barbela
+}
+
+/** Placa que sai da barriga, para a frente e para baixo. */
+export interface Barbela {
+  comprimento: number
+  largura: number
+  /** Graus entre ela e o corpo: 0 seguiria reto para a frente, 90 aponta para baixo. */
+  angulo: number
 }
 
 /**
