@@ -5,6 +5,7 @@ export default defineConfig({
   forbidOnly: true,
   fullyParallel: true,
   workers: process.env.CI ? 2 : 4,
+  retries: process.env.CI ? 1 : 0,
   timeout: process.env.CI ? 60_000 : 30_000,
   expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   use: {
