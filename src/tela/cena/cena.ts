@@ -6,7 +6,8 @@ import type { Projeto } from '../../projeto/formato.ts'
 import { parado, passoCorpo, passoGarateia, passoMola, type Alvo, type Corpo3D, type Mola } from '../movimento.ts'
 import { criarCasco, geometriaArgola, geometriaGarateia, geometriaPitao } from './modelo.ts'
 import { orientar } from './orientacao.ts'
-import { agua, criarFundo, criarPele, criarReflexo, criarTraco, molhar } from './pintura.ts'
+import { ambiente, type CorDaAgua, type Luz } from './ambiente.ts'
+import { agua, cerco, criarFundo, criarPele, criarReflexo, criarTraco, molhar } from './pintura.ts'
 
 const Y = new T.Vector3(0, 1, 0)
 const GIRO_INICIAL = -0.42
@@ -26,8 +27,16 @@ export class Cena {
   private corpo = new T.Group()
   private casco = criarCasco()
   private pele = criarPele()
-  private fundo = criarFundo()
   private reflexo: T.WebGLRenderTarget
+  private luz: Luz = 'dia'
+  private ambiente = ambiente('cha', 'dia')
+  /** 1 = dia, 0 = noite; a cor da água muda junto, sem pulo. */
+  private dia = 1
+  private sol = new T.DirectionalLight()
+  private claridade = new T.HemisphereLight(0xeaf5ff, 0xa9743a)
+  private lanterna = new T.SpotLight(0xfff1d6, 0, 0, 0.1, 0.75, 0)
+  /** Onde está o mouse, em fração da cena; sem mouse, a lanterna aponta para a isca. */
+  private mira: { x: number; y: number } | null = null
   private aco = molhar(new T.MeshStandardMaterial({ color: 0x9aa5aa, roughness: 0.24, metalness: 0.95 }))
   private chumbo = molhar(new T.MeshStandardMaterial({ color: 0x9aa7b2, roughness: 0.5, metalness: 0.6 }))
   private formas = {
@@ -61,11 +70,11 @@ export class Cena {
     this.gl = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.gl.toneMapping = T.NeutralToneMapping
     this.gl.toneMappingExposure = 1.05
-    this.reflexo = criarReflexo(this.gl)
+    this.reflexo = criarReflexo(this.gl, this.ambiente, false)
     this.cena.environment = this.reflexo.texture
-    const sol = new T.DirectionalLight(0xfff6e6, 2.2)
-    sol.position.set(-70, 130, 90)
-    this.cena.add(sol, new T.HemisphereLight(0xeaf5ff, 0xa9743a, 0.9), this.fundo.malha, this.mesa)
+    this.sol.position.set(-70, 130, 90)
+    this.cena.add(this.sol, this.claridade, this.lanterna, this.lanterna.target, criarFundo(), this.mesa)
+    this.iluminar(1)
     this.mesa.add(this.corpo, this.arco)
     this.arco.frustumCulled = false
     const casco = new T.Mesh(this.casco.geometria, this.pele.material)
@@ -80,6 +89,8 @@ export class Cena {
     caixa.append(tela, this.rotulo)
     tela.addEventListener('pointerdown', this.pegar)
     tela.addEventListener('pointermove', this.arrastar)
+    tela.addEventListener('pointermove', this.mirar)
+    tela.addEventListener('pointerleave', this.largarMira)
     for (const fim of ['pointerup', 'pointercancel'] as const) tela.addEventListener(fim, this.soltar)
     tela.addEventListener('webglcontextrestored', this.refazerReflexo)
     this.aoMudarTamanho.observe(caixa)
@@ -90,7 +101,7 @@ export class Cena {
     if (p === this.projeto) return
     const forma = p.isca.forma
     if (forma !== this.projeto?.isca.forma) this.casco.moldar(forma)
-    this.pele.pintar(p.pintura, forma)
+    this.pele.pintar(p.pintura, p.acabamento, forma)
     this.projeto = p
     this.porOlhos()
     this.porPecas(p.isca.pecas)
@@ -102,6 +113,12 @@ export class Cena {
     if (r.estado === 'erro') return
     this.resultado = r
     this.acordar()
+  }
+
+  cercar(cor: CorDaAgua, luz: Luz) {
+    this.luz = luz
+    this.ambiente = ambiente(cor, luz)
+    this.refazerReflexo()
   }
 
   porDentro(sim: boolean) {
@@ -218,7 +235,7 @@ export class Cena {
   /** O reflexo é desenhado uma vez só e se perde junto com a placa de vídeo. */
   private refazerReflexo = () => {
     this.reflexo.dispose()
-    this.reflexo = criarReflexo(this.gl)
+    this.reflexo = criarReflexo(this.gl, this.ambiente, this.luz === 'noite')
     this.cena.environment = this.reflexo.texture
     this.acordar()
   }
@@ -243,6 +260,49 @@ export class Cena {
     if (e.timeStamp - this.giro.quando > 80 || this.calmo.matches) this.giro.v = 0
     this.giro.dedo = null
     this.acordar()
+  }
+
+  private mirar = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return
+    this.mira = { x: e.offsetX / this.lado.w, y: e.offsetY / this.lado.h }
+    if (this.luz === 'noite') this.acordar()
+  }
+
+  private largarMira = () => {
+    this.mira = null
+    if (this.luz === 'noite') this.acordar()
+  }
+
+  /** Anda `quanto` (0 a 1) até as cores e a luz escolhidas. Diz se falta muito. */
+  private iluminar(quanto: number): boolean {
+    let falta = 0
+    for (const nome of Object.keys(cerco) as (keyof typeof cerco)[]) {
+      const alvo = new T.Vector3(...this.ambiente[nome])
+      cerco[nome].value.lerp(alvo, quanto)
+      falta = Math.max(falta, cerco[nome].value.distanceTo(alvo))
+    }
+    const dia = this.luz === 'dia' ? 1 : 0
+    this.dia += (dia - this.dia) * quanto
+    this.sol.color.set(0x9db8dc).lerp(new T.Color(0xfff6e6), this.dia)
+    this.sol.intensity = 0.16 + 2.04 * this.dia
+    this.claridade.intensity = 0.05 + 0.85 * this.dia
+    this.lanterna.intensity = 7 * (1 - this.dia)
+    return Math.max(falta, Math.abs(dia - this.dia)) > 0.003
+  }
+
+  /** Leva a lanterna até o mouse ou, sem ele, até a isca. Diz se ela ainda anda. */
+  private apontar(quanto: number): boolean {
+    const c = this.camera, f = agua.uFacho.value
+    const alvo = this.mira
+      ? new T.Vector2(c.left + this.mira.x * (c.right - c.left), c.top + this.mira.y * (c.bottom - c.top))
+      : new T.Vector2(-0.18 * this.projeto!.isca.forma.comprimento, -this.estado.nivel.x + 4)
+    f.x += (alvo.x - f.x) * quanto
+    f.y += (alvo.y - f.y) * quanto
+    f.z = 0.4 * this.projeto!.isca.forma.comprimento + 8
+    this.lanterna.position.set(f.x - 30, f.y + 45, 240)
+    this.lanterna.target.position.set(f.x, f.y, 0)
+    this.lanterna.angle = Math.atan((1.25 * f.z) / 246)
+    return this.luz === 'noite' && Math.hypot(alvo.x - f.x, alvo.y - f.y) > 0.3
   }
 
   private acordar = () => {
@@ -292,7 +352,7 @@ export class Cena {
     c.top = (h * this.linha.x) / e
     c.bottom = (-h * (1 - this.linha.x)) / e
     c.updateProjectionMatrix()
-    this.fundo.janela.set(c.left, c.bottom, c.right, c.top)
+    agua.uJanela.value.set(c.left, c.bottom, c.right, c.top)
     agua.uPixel.value = 1 / e
 
     // Sem resultado ainda, espera acima da água.
@@ -318,10 +378,12 @@ export class Cena {
     const agito = Math.min(1, Math.abs(this.estado.nivel.v) / 60 + Math.hypot(...this.estado.velCima) / 5)
     agua.uOnda.value = calmo ? 0 : Math.min(1, agua.uOnda.value * Math.exp(-dt / 1.6) + agito * dt * 5)
     agua.uTempo.value += Math.min(dt, 0.1)
+    const mudando = this.iluminar(calmo ? 1 : 1 - Math.exp(-6 * dt))
+    const apontando = this.apontar(calmo ? 1 : 1 - Math.exp(-14 * dt))
     this.desenharArco(e)
     this.gl.render(this.cena, c)
 
-    return this.giro.dedo !== null || Math.abs(this.giro.v) > 0.01 || balanco || agua.uOnda.value > 0.01 ||
+    return mudando || apontando || this.giro.dedo !== null || Math.abs(this.giro.v) > 0.01 || balanco || agua.uOnda.value > 0.01 ||
       !parado(this.estado, alvo) || this.torto > 0.002 ||
       Math.abs(this.linha.x - linha) > 2e-4 || Math.abs(this.escala.x - px) > 1e-3 * px || Math.abs(this.dentro.x - this.querDentro) > 0.002
   }

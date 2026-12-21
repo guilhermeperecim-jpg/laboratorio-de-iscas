@@ -8,7 +8,7 @@
 
 Projete uma isca de pesca no navegador e descubra, antes de imprimir em 3D, se ela **boia, afunda ou fica suspensa**, e em que ângulo para na água.
 
-![Arrastando o chumbo no corte, a isca muda de ângulo na água](docs/imagens/demonstracao.webp)
+![Arrastando o chumbo no corte, a isca muda de ângulo; depois, outras águas e a lanterna à noite](docs/imagens/demonstracao.webp)
 
 > **In English:** design a fishing lure in the browser and find out, before 3D printing it, whether it floats, sinks or suspends, and at what angle it comes to rest. The app itself is available in English and Portuguese.
 
@@ -17,6 +17,8 @@ Quem faz a própria isca costuma acertar o chumbo por tentativa: imprime, cola, 
 
 ## O que faz
 - **Isca em 3D na água**, que balança e assenta na posição calculada. Dá para girar e ver os chumbos por dentro.
+- **Cinco cores de água, de dia e de noite:** limpa, verde, cor de chá, barrenta e azul. À noite, a lanterna segue o mouse.
+- **Quatro acabamentos:** fosca, com verniz, cromada e holográfica, que reflete a luz escama por escama.
 - **Corte lateral editável:** puxe o contorno, os chumbos, as garateias e as argolas com mouse, dedo ou teclado.
 - **Resultado em palavras:** o estado, o ângulo, o peso e quantos gramas faltam ou sobram para ficar suspensa.
 - **Arquivo para impressão 3D:** um STL com as duas metades, as cavidades dos chumbos e os furos dos pitões. Se a parede ficar fina demais, o programa não gera o arquivo e diz qual peça mudar.
@@ -34,6 +36,8 @@ Quem faz a própria isca costuma acertar o chumbo por tentativa: imprime, cola, 
   </tr>
 </table>
 
+![Água limpa, verde, barrenta e azul, de dia e de noite, com a isca holográfica](docs/imagens/aguas.jpg)
+
 ## Como a conta funciona
 1. **Forma.** As medidas viram uma malha 3D fechada, com curvas separadas para o dorso e a barriga.
 2. **Peso.** Volume e centro saem da própria malha, somando tetraedros. O corpo é estimado pelo plástico e pelo preenchimento, ou pesado na balança.
@@ -42,11 +46,15 @@ Quem faz a própria isca costuma acertar o chumbo por tentativa: imprime, cola, 
 
 Quando não existe uma posição definida, ele diz isso em vez de inventar um ângulo.
 
+### Como a visibilidade é estimada
+Cada água tem a sua transparência, medida em campo com o [disco de Secchi](https://pt.wikipedia.org/wiki/Disco_de_Secchi): a fundura em que ele some de vista. Dela sai quanto de cada cor atravessa 10 cm de água. À noite, a luz da lanterna faz esse caminho duas vezes e também acende a sujeira da água. A [barrenta](https://en.wikipedia.org/wiki/Whitewater_river_(river_type)) (40 cm) e a [limpa](https://en.wikipedia.org/wiki/Clearwater_river_(river_type)) (2,4 m) ficam dentro das faixas publicadas para rios da Amazônia; as outras três são estimativas.
+
 ### O que a conta ignora
 - Nado, linha, correnteza e barbela.
 - A força da água na queda: para a isca que afunda, o ângulo vale para ela parada.
 - Ar preso e água que entra no corpo.
 - Variação de peso dentro do corpo: o material conta como espalhado por igual.
+- Olho de peixe: a visibilidade é a de uma câmera a 10 cm, e cada rio muda com a época.
 - Garateia fora da água: quando a isca boia, as peças contam como submersas.
 
 ## O que já foi conferido, e o que não foi
@@ -74,9 +82,11 @@ Arrastando o comprimento por 10 segundos em 1366 × 768, num notebook com placa 
 
 | | Mediana | 95% até | Meta |
 |---|---|---|---|
-| Trabalho da tela por mexida | 2,7 ms | 3,9 ms | 8 ms |
+| Trabalho da tela por mexida | 2,4 ms | 3,7 ms | 8 ms |
 | Tempo entre quadros | 16,7 ms | 16,8 ms | 17 ms |
-| Da mexida ao resultado | 13,4 ms | 22,7 ms | 50 ms |
+| Da mexida ao resultado | 13,0 ms | 22,7 ms | 50 ms |
+
+À noite, com a lanterna seguindo o mouse, a cena se mantém em 60 quadros por segundo.
 
 O STL de 2 MB sai em cerca de 0,4 s, com o programa servido do próprio computador.
 

@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { EXEMPLOS } from '../exemplos.ts'
-import { MAX_PECAS, type Pintura, type Projeto } from '../projeto/formato.ts'
+import { MAX_PECAS, type Acabamento, type Pintura, type Projeto } from '../projeto/formato.ts'
 import type { Isca, Resultado } from '../simular.ts'
 import { Arquivo, type Falha, type Recado } from './Arquivo.tsx'
+import { AGUAS, ambiente, type Cor, type CorDaAgua, type Luz } from './cena/ambiente.ts'
 import { Cena } from './cena/cena.ts'
 import { Corpo, Material, PecaEscolhida } from './Controles.tsx'
 import { reduzir } from './estado.ts'
@@ -13,9 +14,9 @@ import { TEXTOS, type Lingua, type Textos } from './textos.ts'
 import { Veredito } from './Veredito.tsx'
 
 const ABERTURA: Record<keyof typeof EXEMPLOS, Projeto> = {
-  boia: { isca: EXEMPLOS.boia, pintura: 'tucunare' },
-  suspensa: { isca: EXEMPLOS.suspensa, pintura: 'lambari' },
-  afunda: { isca: EXEMPLOS.afunda, pintura: 'osso' },
+  boia: { isca: EXEMPLOS.boia, pintura: 'tucunare', acabamento: 'verniz' },
+  suspensa: { isca: EXEMPLOS.suspensa, pintura: 'lambari', acabamento: 'verniz' },
+  afunda: { isca: EXEMPLOS.afunda, pintura: 'osso', acabamento: 'verniz' },
 }
 const CHAVE_LINGUA = 'laboratorio-de-iscas:lingua'
 
@@ -27,6 +28,7 @@ function linguaInicial(): Lingua {
   return navigator.language.toLowerCase().startsWith('pt') ? 'pt' : 'en'
 }
 
+const css = (c: Cor) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})`
 const massaDasPecas = (i: Isca) => i.pecas.reduce((s, p) => s + p.massa, 0)
 
 export function App() {
@@ -41,8 +43,10 @@ export function App() {
   const [sem3D, setSem3D] = useState(false)
   const [calculado, setCalculado] = useState<{ r: Resultado; isca: Isca } | null>(null)
   const [dentro, setDentro] = useState(false)
+  const [corDaAgua, setCorDaAgua] = useState<CorDaAgua>('cha')
+  const [luz, setLuz] = useState<Luz>('dia')
   const motor = useRef<ReturnType<typeof criarMotor>>(null)
-  const { isca, pintura } = estado.atual
+  const { isca, pintura, acabamento } = estado.atual
 
   useEffect(() => {
     motor.current = criarMotor((r, i) => setCalculado({ r, isca: i }))
@@ -96,7 +100,7 @@ export function App() {
 
   return (
     <>
-      <Palco t={t} projeto={estado.atual} resultado={r} dentro={dentro} sem3D={sem3D} mudar3D={setSem3D} falando={estado.gesto === 'nenhum'}>
+      <Palco t={t} projeto={estado.atual} resultado={r} dentro={dentro} corDaAgua={corDaAgua} luz={luz} sem3D={sem3D} mudar3D={setSem3D} falando={estado.gesto === 'nenhum'}>
         <header>
           <strong>{t.titulo}</strong>
           <div role="group" aria-label={t.exemplos} className="exemplos">
@@ -116,6 +120,20 @@ export function App() {
       </Palco>
 
       {!sem3D && <div className="aparencia">
+        <fieldset className="aguas" aria-label={t.corDaAgua}>
+          <span aria-hidden="true">{t.aguaCor[corDaAgua]}</span>
+          {(Object.keys(AGUAS) as CorDaAgua[]).map((a) => (
+            <label key={a} title={t.aguaCor[a]}>
+              <input type="radio" name="cor-da-agua" aria-label={t.aguaCor[a]} checked={corDaAgua === a} onChange={() => setCorDaAgua(a)} />
+              <i style={{ background: `linear-gradient(${css(AGUAS[a].raso)}, ${css(AGUAS[a].fundo)})` }} />
+            </label>
+          ))}
+        </fieldset>
+        <fieldset aria-label={t.luz}>
+          {(['dia', 'noite'] as const).map((l) => (
+            <label key={l}><input type="radio" name="luz" checked={luz === l} onChange={() => setLuz(l)} />{t.luzes[l]}</label>
+          ))}
+        </fieldset>
         <fieldset>
           <legend>{t.pintura}</legend>
           {(Object.keys(t.pinturas) as Pintura[]).map((p) => (
@@ -125,6 +143,9 @@ export function App() {
             </label>
           ))}
         </fieldset>
+        <select aria-label={t.acabamento} title={t.acabamento} value={acabamento} onChange={(e) => agir({ tipo: 'acabamento', acabamento: e.target.value as Acabamento })}>
+          {Object.entries(t.acabamentos).map(([a, nome]) => <option key={a} value={a}>{nome}</option>)}
+        </select>
         <button type="button" aria-pressed={dentro} onClick={() => setDentro(!dentro)}>{t.porDentro}</button>
       </div>}
 
@@ -159,10 +180,10 @@ export function App() {
   )
 }
 
-interface PalcoProps { t: Textos; projeto: Projeto; resultado: Resultado | null; dentro: boolean; sem3D: boolean; mudar3D: (sem: boolean) => void; falando: boolean; children: ReactNode }
+interface PalcoProps { t: Textos; projeto: Projeto; resultado: Resultado | null; dentro: boolean; corDaAgua: CorDaAgua; luz: Luz; sem3D: boolean; mudar3D: (sem: boolean) => void; falando: boolean; children: ReactNode }
 
 /** Junta a cena 3D, que tem laço próprio, com os textos por cima dela. */
-function Palco({ t, projeto, resultado, dentro, sem3D, mudar3D, falando, children }: PalcoProps) {
+function Palco({ t, projeto, resultado, dentro, corDaAgua, luz, sem3D, mudar3D, falando, children }: PalcoProps) {
   const caixa = useRef<HTMLDivElement>(null)
   const cena = useRef<Cena | null>(null)
 
@@ -184,6 +205,7 @@ function Palco({ t, projeto, resultado, dentro, sem3D, mudar3D, falando, childre
   useLayoutEffect(() => cena.current?.mostrar(projeto), [projeto])
   useLayoutEffect(() => { if (resultado) cena.current?.assentar(resultado) }, [resultado])
   useLayoutEffect(() => cena.current?.porDentro(dentro), [dentro])
+  useLayoutEffect(() => cena.current?.cercar(corDaAgua, luz), [corDaAgua, luz])
 
   // Com erro, os textos ficam onde estavam: a isca também não sai do lugar.
   const lugar = useRef('boia')
@@ -196,8 +218,11 @@ function Palco({ t, projeto, resultado, dentro, sem3D, mudar3D, falando, childre
     cena.current?.girar(lado * 0.25)
   }
 
+  // Sem 3D, o fundo é um degradê do CSS com estas mesmas cores.
+  const cores = ambiente(corDaAgua, luz)
   return (
-    <section id="palco" data-estado={lugar.current}>
+    <section id="palco" data-estado={lugar.current} data-luz={luz}
+      style={{ '--ceu': css(cores.ceuAlto), '--rio': css(cores.raso), '--fundo': css(cores.fundo) } as CSSProperties}>
       <div id="cena" ref={caixa} tabIndex={sem3D ? undefined : 0} role="img" aria-label={t.cena} onKeyDown={girar} />
       {children}
       <Veredito t={t} resultado={resultado} falando={falando} />

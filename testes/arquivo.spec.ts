@@ -14,7 +14,7 @@ async function esticar(page: Page, mm: string) {
   await comprimento(page).press('Enter')
   await expect(comprimento(page)).toHaveValue(mm)
 }
-const SUSPENSA = paraLink({ isca: EXEMPLOS.suspensa, pintura: 'osso' })
+const SUSPENSA = paraLink({ isca: EXEMPLOS.suspensa, pintura: 'osso', acabamento: 'verniz' })
 const arquivo = (texto: string, name = 'isca.json') => ({ name, mimeType: 'application/json', buffer: Buffer.from(texto) })
 
 test('recarregar mantém a isca e a pintura', async ({ page }) => {
@@ -111,7 +111,7 @@ test('arquivo que não serve avisa e não muda a isca', async ({ page }) => {
   const abrir = page.getByLabel('Abrir arquivo')
   await abrir.setInputFiles(arquivo('{"name":"outro"}'))
   await expect(painel(page)).toContainText('não é de uma isca')
-  await abrir.setInputFiles(arquivo(escrever({ isca: EXEMPLOS.boia, pintura: 'osso' }).replace('"versao": 1', '"versao": 2')))
+  await abrir.setInputFiles(arquivo(escrever({ isca: EXEMPLOS.boia, pintura: 'osso', acabamento: 'verniz' }).replace('"versao": 1', '"versao": 2')))
   await expect(painel(page)).toContainText('versão mais nova')
   await page.keyboard.press('Escape')
   await expect(comprimento(page)).toHaveValue('110')
@@ -127,7 +127,7 @@ test('soltar um arquivo na página abre a isca', async ({ page }) => {
   }, texto)
   await soltar('lixo')
   await expect(page.getByText('não é de uma isca')).toBeVisible()
-  await soltar(escrever({ isca: EXEMPLOS.afunda, pintura: 'osso' }))
+  await soltar(escrever({ isca: EXEMPLOS.afunda, pintura: 'osso', acabamento: 'verniz' }))
   await expect(comprimento(page)).toHaveValue('62')
   await expect(page.getByText('não é de uma isca')).toHaveCount(0)
 })
@@ -188,7 +188,7 @@ test('baixa o STL da isca do momento do clique', async ({ page }) => {
 
 test('impressão bloqueada diz o motivo e marca a peça no corte', async ({ page }) => {
   const isca = { ...EXEMPLOS.boia, pecas: [...EXEMPLOS.boia.pecas, chumbo(1, [30, 0, -4.5])] }
-  await page.goto('/' + paraLink({ isca, pintura: 'osso' }))
+  await page.goto('/' + paraLink({ isca, pintura: 'osso', acabamento: 'verniz' }))
   await expect(peca(page, /^Chumbo de 1 g/)).toBeVisible()
   await abrirPainel(page)
   await page.getByRole('button', { name: 'Baixar STL' }).click()

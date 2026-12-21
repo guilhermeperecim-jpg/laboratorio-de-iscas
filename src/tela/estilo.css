@@ -6,7 +6,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; color: var(--tinta); background: var(--mesa); font: 400 15px/1.4 'Archivo Variable', 'Segoe UI', sans-serif; }
-#app { min-height: 100vh; display: grid; grid-template-rows: minmax(330px, 1fr) auto; }
+#app { min-height: 100vh; display: grid; grid-template-rows: minmax(330px, 1fr) auto auto; }
 h1, h2, p, fieldset, legend { margin: 0; padding: 0; border: 0; font: inherit; }
 h2 { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
 :focus-visible { outline: 3px solid var(--azul); outline-offset: 2px; }
@@ -34,17 +34,20 @@ header > div { display: flex; gap: 2px; pointer-events: auto; }
 header button { background: transparent; border-color: transparent; padding: 5px 10px; display: grid; place-items: center; }
 header button:hover:enabled { background: #ffffffa0; border-color: transparent; }
 
-#veredito { position: absolute; z-index: 1; left: 28px; top: 38%; max-width: 330px; pointer-events: none; transition: top 0.9s cubic-bezier(0.3, 0.9, 0.3, 1); }
+#veredito { position: absolute; z-index: 1; left: 28px; top: 38%; max-width: 400px; pointer-events: none; transition: top 0.9s cubic-bezier(0.3, 0.9, 0.3, 1); }
 #veredito h1 {
   position: absolute; bottom: 100%; left: -3px; white-space: nowrap; font-size: clamp(44px, 5.7vw, 88px); font-weight: 800; font-stretch: 125%;
   letter-spacing: -0.035em; line-height: 0.95; padding-bottom: 4px; transition: color 0.5s;
 }
 #veredito.erro h1 { font-size: clamp(38px, 4.6vw, 64px); }
-#veredito div { padding-top: 14px; color: var(--creme); font-size: 17px; line-height: 1.35; text-shadow: 0 1px 6px #3b1d0b90; }
+#veredito div { padding-top: 14px; color: var(--creme); font-size: 17px; line-height: 1.35; text-shadow: 0 1px 6px var(--fundo); }
 #veredito p + p { margin-top: 3px; }
 #veredito p:nth-child(3) { font-size: 14px; }
 #palco:not([data-estado='boia']) #veredito { top: 58%; }
 #palco:not([data-estado='boia']) #veredito h1 { color: var(--creme); }
+#palco[data-luz='noite'] :is(header, h1, .rotulo-angulo) { color: var(--creme); }
+#palco[data-luz='noite'] header button:hover:enabled { background: #ffffff26; }
+#palco[data-luz='noite'] header button.principal { background: var(--creme); color: var(--tinta); }
 .sem-3d { position: absolute; right: 28px; top: 64px; max-width: 300px; background: #fff; padding: 8px 12px; border-radius: 5px; }
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -56,6 +59,13 @@ header button:hover:enabled { background: #ffffffa0; border-color: transparent; 
 .aparencia label:hover { background: #ffffff20; }
 .aparencia label:has(:checked) { background: #ffffff33; font-weight: 650; }
 .aparencia label:has(:focus-visible) { outline: 3px solid #fff; }
+/* Largura fixa: trocar de água não empurra os outros controles. */
+.aguas > span { min-width: 122px; text-align: right; margin-right: 4px; }
+.aparencia .aguas label { padding: 0 5px; }
+.aguas i { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff6dfb0; }
+.aguas label:has(:checked) i { border-color: #fff; box-shadow: 0 0 0 2px #fff; }
+.aparencia select { background: transparent; color: inherit; border-color: #fff6df99; }
+.aparencia option { background: #fff; color: var(--tinta); }
 .aparencia button { background: transparent; color: inherit; border-color: #fff6df99; }
 .aparencia button:hover:enabled { background: #ffffff20; border-color: var(--creme); }
 .aparencia button[aria-pressed='true'] { background: var(--creme); color: var(--tinta); }
@@ -161,6 +171,19 @@ dialog::backdrop { background: #16262e99; }
 dialog .recado { position: sticky; margin: 0 -24px; left: 0; right: 0; bottom: 0; }
 dialog .recado p { width: 100%; max-width: none; justify-content: space-between; padding-left: 24px; border-radius: 0; }
 
+/* Sem largura para uma linha só, os controles da cena descem para a bancada em vez de cobrir o texto. */
+@media (max-width: 1180px) {
+  .aparencia { grid-area: auto; place-self: auto; color: inherit; justify-content: space-between; padding: 12px 28px 0; }
+  .aguas > span { text-align: left; }
+  .aparencia label:has(:checked), .aparencia label:hover { background: #fff; }
+  .aparencia label:has(:focus-visible) { outline-color: var(--azul); }
+  .aparencia :is(button, select) { border-color: var(--traco); background: #fff; }
+  .aparencia button[aria-pressed='true'] { background: var(--tinta); color: #fff; }
+  .aguas i { border-color: #fff; }
+  .aguas label:has(:checked) i { box-shadow: 0 0 0 2px var(--tinta); }
+  .amostra { border-color: var(--traco); }
+}
+
 @media (max-width: 1080px) {
   main { grid-template-columns: 1fr 1fr; gap: 18px 34px; }
   .corte { grid-column: 1 / -1; }
@@ -186,15 +209,12 @@ dialog .recado p { width: 100%; max-width: none; justify-content: space-between;
   #veredito p + p { margin: 0; }
   #veredito p:nth-child(3) { font-size: 12.5px; }
   .sem-3d { right: 14px; left: 14px; top: 92px; max-width: none; }
-  .aparencia { color: inherit; justify-content: space-between; padding: 10px 12px 0; gap: 6px; }
-  .aparencia legend { display: none; }
-  .aparencia fieldset { flex-wrap: wrap; gap: 2px; }
+  .aparencia { padding: 10px 12px 0; gap: 6px; }
+  .aparencia legend, .aguas > span { display: none; }
+  .aparencia fieldset { gap: 2px; }
   .aparencia label { min-height: 44px; padding: 0 8px; font-size: 14px; }
-  .aparencia label:has(:checked), .aparencia label:hover { background: #fff; }
-  .aparencia label:has(:focus-visible) { outline-color: var(--azul); }
-  .aparencia button { border-color: var(--traco); background: #fff; }
-  .aparencia button[aria-pressed='true'] { background: var(--tinta); color: #fff; }
-  .amostra { border-color: var(--traco); }
+  .aparencia .aguas label { padding: 0 9px; }
+  .aparencia :is(button, select) { min-height: 44px; }
   main { grid-template-columns: minmax(0, 1fr); padding: 6px 16px 28px; gap: 20px; }
   .corte { grid-row: auto; }
   #corte { height: 200px; }

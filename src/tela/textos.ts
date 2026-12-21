@@ -15,6 +15,12 @@ const pt = {
   porDentro: 'Ver por dentro',
   pintura: 'Pintura',
   pinturas: { tucunare: 'Tucunaré', lambari: 'Lambari', osso: 'Osso' },
+  acabamento: 'Acabamento',
+  acabamentos: { fosca: 'Fosca', verniz: 'Com verniz', cromada: 'Cromada', holografica: 'Holográfica' },
+  corDaAgua: 'Cor da água',
+  aguaCor: { limpa: 'Água limpa', verde: 'Água verde', cha: 'Água cor de chá', barrenta: 'Água barrenta', azul: 'Água azul' },
+  luz: 'Luz',
+  luzes: { dia: 'Dia', noite: 'Noite' },
 
   estado: { boia: 'Boia', suspensa: 'Suspensa', afunda: 'Afunda' },
   naoCoube: 'Não coube',
@@ -74,7 +80,7 @@ const pt = {
   aguas: { doce: 'Doce', salgada: 'Salgada' },
 
   ignora: 'O que esta conta não considera',
-  ignorado: 'Nado, linha, correnteza, barbela, ar preso e água que entra no corpo. O balanço da animação é ilustrativo: o que o programa calcula é a posição em que a isca para.',
+  ignorado: 'Nado, linha, correnteza, barbela, ar preso e água que entra no corpo. O balanço da animação é ilustrativo: o que o programa calcula é a posição em que a isca para. A visibilidade é aproximada: mostra a isca a uns 10 cm, como uma câmera veria, e não como o peixe vê.',
   outraLingua: 'English',
 
   salvarImprimir: 'Salvar e imprimir',
@@ -137,6 +143,12 @@ const en: Textos = {
   porDentro: 'See inside',
   pintura: 'Paint',
   pinturas: { tucunare: 'Peacock bass', lambari: 'Baitfish', osso: 'Bone' },
+  acabamento: 'Finish',
+  acabamentos: { fosca: 'Matte', verniz: 'Glossy', cromada: 'Chrome', holografica: 'Holographic' },
+  corDaAgua: 'Water color',
+  aguaCor: { limpa: 'Clear water', verde: 'Green water', cha: 'Tea-stained water', barrenta: 'Muddy water', azul: 'Blue water' },
+  luz: 'Light',
+  luzes: { dia: 'Day', noite: 'Night' },
 
   estado: { boia: 'Floats', suspensa: 'Suspends', afunda: 'Sinks' },
   naoCoube: 'Doesn’t fit',
@@ -196,7 +208,7 @@ const en: Textos = {
   aguas: { doce: 'Fresh', salgada: 'Salt' },
 
   ignora: 'What this calculation leaves out',
-  ignorado: 'Swimming action, line, current, diving lip, trapped air and water getting into the body. The rocking motion is only for show: the program calculates the position where the lure comes to rest.',
+  ignorado: 'Swimming action, line, current, diving lip, trapped air and water getting into the body. The rocking motion is only for show: the program calculates the position where the lure comes to rest. Visibility is approximate: it shows the lure from about 10 cm away, as a camera would see it, not as a fish does.',
   outraLingua: 'Português',
 
   salvarImprimir: 'Save and print',

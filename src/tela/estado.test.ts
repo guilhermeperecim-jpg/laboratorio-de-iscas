@@ -3,7 +3,7 @@ import { EXEMPLOS } from '../exemplos.ts'
 import { iniciar, reduzir, type Acao, type Estado } from './estado.ts'
 
 const aplicar = (e: Estado, ...acoes: Acao[]) => acoes.reduce(reduzir, e)
-const inicio = () => iniciar({ isca: { ...EXEMPLOS.boia, forma: { ...EXEMPLOS.boia.forma, comprimento: 90 } }, pintura: 'tucunare' })
+const inicio = () => iniciar({ isca: { ...EXEMPLOS.boia, forma: { ...EXEMPLOS.boia.forma, comprimento: 90 } }, pintura: 'tucunare', acabamento: 'verniz' })
 const comprimento = (mm: number): Acao => ({ tipo: 'forma', mudanca: { comprimento: mm } })
 
 test('um gesto inteiro vira um passo de desfazer', () => {
@@ -92,7 +92,7 @@ test('no meio de um gesto, nada tira a peça de debaixo do dedo', () => {
 })
 
 test('ação que não muda nada não cria passo', () => {
-  const e = iniciar({ isca: EXEMPLOS.boia, pintura: 'tucunare' })
+  const e = iniciar({ isca: EXEMPLOS.boia, pintura: 'tucunare', acabamento: 'verniz' })
   const [x, , z] = e.atual.isca.pecas[0].posicao
   expect(aplicar(e, { tipo: 'mover-peca', indice: 0, x, z }, comprimento(EXEMPLOS.boia.forma.comprimento), { tipo: 'pintura', pintura: 'tucunare' }).passado).toHaveLength(0)
 })
@@ -107,4 +107,10 @@ test('para em 30 peças', () => {
   const e = aplicar(inicio(), ...Array.from({ length: 40 }, (): Acao => ({ tipo: 'adicionar', peca: 'garateia' })))
   expect(e.atual.isca.pecas).toHaveLength(30)
   expect(e.selecionada).toBe(29)
+})
+
+test('trocar o acabamento é um passo que se desfaz', () => {
+  const e = reduzir(inicio(), { tipo: 'acabamento', acabamento: 'holografica' })
+  expect(e.atual.acabamento).toBe('holografica')
+  expect(reduzir(e, { tipo: 'desfazer' }).atual.acabamento).toBe('verniz')
 })

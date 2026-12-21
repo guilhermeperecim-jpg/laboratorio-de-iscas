@@ -4,8 +4,9 @@ import { argola, chumbo, garateia } from '../pecas.ts'
 import type { Isca } from '../simular.ts'
 
 export type Pintura = 'tucunare' | 'lambari' | 'osso'
-/** A pintura não entra na conta. */
-export interface Projeto { isca: Isca; pintura: Pintura }
+export type Acabamento = 'fosca' | 'verniz' | 'cromada' | 'holografica'
+/** A pintura e o acabamento não entram na conta. */
+export interface Projeto { isca: Isca; pintura: Pintura; acabamento: Acabamento }
 export type Leitura = { ok: true; projeto: Projeto } | { ok: false; motivo: 'estragado' | 'versao-nova' }
 
 /** Faixa que a tela deixa usar em cada medida: mm, ou fração como em FormaCorpo. */
@@ -34,11 +35,12 @@ export function encaixar(f: FormaCorpo, p: Peca, x: number, z: number): Peca {
 }
 
 /** Só o que a pessoa escolhe: diâmetro do chumbo e volume do aço são recalculados ao abrir. */
-export function resumir({ isca, pintura }: Projeto) {
+export function resumir({ isca, pintura, acabamento }: Projeto) {
   const { comprimento, altura, largura, pico, nariz, cauda, ventre } = isca.forma
   return {
     versao: VERSAO,
     pintura,
+    acabamento,
     agua: isca.agua,
     forma: { comprimento, altura, largura, pico, nariz, cauda, ventre },
     corpo: isca.corpo.tipo === 'medido' ? { massa: isca.corpo.massa } : { densidade: isca.corpo.densidade, preenchimento: isca.corpo.preenchimento },
@@ -84,5 +86,13 @@ export function conferir(o: any): Leitura {
     const qual = umDe(p.peca, ['chumbo', 'garateia', 'argola'])
     return encaixar(forma, PECAS[qual](numero(p.massa, MASSA[qual]), [0, 0, 0]), numero(p.x, [0, 200]), numero(p.z, [-1000, 1000]))
   })
-  return { ok: true, projeto: { pintura: umDe(o.pintura, ['tucunare', 'lambari', 'osso']), isca: { forma, corpo, pecas, agua: umDe(o.agua, ['doce', 'salgada']) } } }
+  return {
+    ok: true,
+    projeto: {
+      pintura: umDe(o.pintura, ['tucunare', 'lambari', 'osso']),
+      // As iscas guardadas antes de existir o acabamento não trazem este campo.
+      acabamento: umDe(o.acabamento ?? 'verniz', ['fosca', 'verniz', 'cromada', 'holografica']),
+      isca: { forma, corpo, pecas, agua: umDe(o.agua, ['doce', 'salgada']) },
+    },
+  }
 }

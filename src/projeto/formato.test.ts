@@ -15,6 +15,7 @@ const sorteado = (i: number): Projeto => {
   const lugar = () => [sortear([0, forma.comprimento]), sortear([-forma.altura, forma.altura])] as const
   return {
     pintura: (['tucunare', 'lambari', 'osso'] as const)[i % 3],
+    acabamento: (['fosca', 'verniz', 'cromada', 'holografica'] as const)[i % 4],
     isca: {
       forma,
       agua: i % 2 ? 'doce' : 'salgada',
@@ -24,7 +25,7 @@ const sorteado = (i: number): Projeto => {
   }
 }
 const projetos = [
-  ...Object.values(EXEMPLOS).map((isca): Projeto => ({ isca, pintura: 'osso' })),
+  ...Object.values(EXEMPLOS).map((isca): Projeto => ({ isca, pintura: 'osso', acabamento: 'verniz' })),
   ...Array.from({ length: 200 }, (_, i) => sorteado(i)),
 ]
 const BOIA = projetos[0]
@@ -68,12 +69,19 @@ test.each<[string, string]>([
   ['peça nula', mexido((o) => { o.pecas[0] = null })],
   ['peças que não são lista', mexido((o) => { o.pecas = { length: 1 } })],
   ['pintura desconhecida', mexido((o) => { o.pintura = 'constructor' })],
+  ['acabamento desconhecido', mexido((o) => { o.acabamento = 'toString' })],
   ['água desconhecida', mexido((o) => { o.agua = 'suja' })],
   ['corpo sem peso', mexido((o) => { o.corpo = {} })],
   ['peças demais', mexido((o) => { o.pecas = Array(MAX_PECAS + 1).fill(o.pecas[0]) })],
   ['texto enorme', escrever(BOIA) + ' '.repeat(20_000)],
 ])('estragado: %s', (_, texto) => {
   expect(ler(texto)).toEqual({ ok: false, motivo: 'estragado' })
+})
+
+test('isca guardada antes de existir acabamento abre com verniz', () => {
+  expect(ler(mexido((o) => { delete o.acabamento }))).toEqual({ ok: true, projeto: BOIA })
+  const semAcabamento = JSON.stringify(JSON.parse(atob(paraLink(BOIA).slice(3).replaceAll('-', '+').replaceAll('_', '/'))).slice(0, 6))
+  expect(doLink('#i=' + btoa(semAcabamento).replaceAll('=', ''))).toEqual({ ok: true, projeto: BOIA })
 })
 
 test('campo a mais é ignorado', () => {

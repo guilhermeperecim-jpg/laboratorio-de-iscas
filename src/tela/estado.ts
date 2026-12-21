@@ -1,7 +1,7 @@
 import type { Peca, PesoCorpo } from '../fisica/massa.ts'
 import { alturaDoLado, type FormaCorpo, type V3 } from '../forma/malha.ts'
 import { argola, chumbo, diametroChumbo, garateia, volumeAco } from '../pecas.ts'
-import { encaixar, MAX_PECAS, type Pintura, type Projeto } from '../projeto/formato.ts'
+import { encaixar, MAX_PECAS, type Acabamento, type Pintura, type Projeto } from '../projeto/formato.ts'
 import type { Isca } from '../simular.ts'
 
 export interface Estado {
@@ -23,6 +23,7 @@ export type Acao =
   | { tipo: 'corpo'; corpo: PesoCorpo }
   | { tipo: 'agua'; agua: Isca['agua'] }
   | { tipo: 'pintura'; pintura: Pintura }
+  | { tipo: 'acabamento'; acabamento: Acabamento }
   | { tipo: 'selecionar'; indice: number | null }
   | { tipo: 'abrir'; projeto: Projeto }
   | { tipo: 'desfazer' }
@@ -99,6 +100,7 @@ export function reduzir(e: Estado, a: Acao): Estado {
     case 'corpo': return mudar(e, { corpo: a.corpo })
     case 'agua': return mudar(e, { agua: a.agua })
     case 'pintura': return gravar(e, { ...e.atual, pintura: a.pintura })
+    case 'acabamento': return gravar(e, { ...e.atual, acabamento: a.acabamento })
     case 'selecionar': return { ...e, selecionada: a.indice }
     case 'abrir': return gravar(e, a.projeto, { selecionada: 0 })
     case 'desfazer': return e.passado.length ? voltar(e, e.passado.at(-1)!, e.passado.slice(0, -1), [e.atual, ...e.futuro]) : e
