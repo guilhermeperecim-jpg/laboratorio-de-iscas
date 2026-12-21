@@ -1,9 +1,12 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { EXEMPLOS } from '../exemplos.ts'
+import { MAX_PECAS, type Pintura, type Projeto } from '../projeto/formato.ts'
 import type { Isca, Resultado } from '../simular.ts'
+import { Arquivo, type Falha, type Recado } from './Arquivo.tsx'
 import { Cena } from './cena/cena.ts'
 import { Corpo, Material, PecaEscolhida } from './Controles.tsx'
-import { iniciar, reduzir, type Pintura, type Projeto } from './estado.ts'
+import { reduzir } from './estado.ts'
+import { comecar, useGuardar } from './guardar.ts'
 import { criarMotor } from './motor.ts'
 import { Prancha } from './Prancha.tsx'
 import { TEXTOS, type Lingua, type Textos } from './textos.ts'
@@ -29,7 +32,13 @@ const massaDasPecas = (i: Isca) => i.pecas.reduce((s, p) => s + p.massa, 0)
 export function App() {
   const [lingua, setLingua] = useState(linguaInicial)
   const t = TEXTOS[lingua]
-  const [estado, agir] = useReducer(reduzir, ABERTURA.boia, iniciar)
+  const [inicio] = useState(() => comecar(ABERTURA.boia))
+  const [estado, agir] = useReducer(reduzir, inicio.estado)
+  const [recado, setRecado] = useState<Recado | null>(null)
+  const [naoGuarda, setNaoGuarda] = useState(false)
+  const [painel, setPainel] = useState(false)
+  const [falha, setFalha] = useState<Falha | null>(null)
+  const [sem3D, setSem3D] = useState(false)
   const [calculado, setCalculado] = useState<{ r: Resultado; isca: Isca } | null>(null)
   const [dentro, setDentro] = useState(false)
   const motor = useRef<ReturnType<typeof criarMotor>>(null)
@@ -40,6 +49,16 @@ export function App() {
     return () => motor.current?.fechar()
   }, [])
   useEffect(() => { motor.current?.pedir(isca) }, [isca])
+  useGuardar(estado.atual, () => { setNaoGuarda(true); setRecado('nao-guarda') })
+  // O leitor de tela só fala o que muda depois de a página aparecer.
+  useEffect(() => setRecado(inicio.aviso), [inicio])
+  // Estes recados falam da isca que estava na tela; mudou a isca, deixaram de valer.
+  const falada = useRef(estado.atual)
+  useEffect(() => {
+    if (falada.current === estado.atual) return
+    falada.current = estado.atual
+    setRecado((r) => (r === 'veio-do-link' || typeof r === 'object' ? null : r))
+  }, [estado.atual])
 
   useEffect(() => {
     document.documentElement.lang = t.codigo
@@ -52,6 +71,7 @@ export function App() {
       const tecla = e.key.toLowerCase()
       if (!(e.ctrlKey || e.metaKey) || escrevendo || (tecla !== 'z' && tecla !== 'y')) return
       e.preventDefault()
+      if (document.querySelector('dialog[open]')) return
       agir({ tipo: tecla === 'y' || e.shiftKey ? 'refazer' : 'desfazer' })
     }
     // O número digitado precisa valer antes de o toque mudar a seleção ou começar um arraste.
@@ -71,11 +91,12 @@ export function App() {
   }
 
   const r = calculado?.r ?? null
+  const cheia = isca.pecas.length >= MAX_PECAS
   const massaCorpo = calculado && calculado.r.estado !== 'erro' ? Math.max(0.1, calculado.r.massa - massaDasPecas(calculado.isca)) : 7
 
   return (
     <>
-      <Palco t={t} projeto={estado.atual} resultado={r} dentro={dentro} falando={estado.gesto === 'nenhum'}>
+      <Palco t={t} projeto={estado.atual} resultado={r} dentro={dentro} sem3D={sem3D} mudar3D={setSem3D} falando={estado.gesto === 'nenhum'}>
         <header>
           <strong>{t.titulo}</strong>
           <div role="group" aria-label={t.exemplos} className="exemplos">
@@ -88,10 +109,13 @@ export function App() {
             <button type="button" aria-label={t.refazer} title={t.refazer} disabled={!estado.futuro.length} onClick={() => agir({ tipo: 'refazer' })}><Volta espelhada /></button>
             <button type="button" onClick={trocarLingua}>{t.outraLingua}</button>
           </div>
+          <button type="button" className="principal" aria-label={t.salvarImprimir} onClick={() => { setRecado(null); setPainel(true) }}>
+            {t.salvar}<span>&nbsp;{t.eImprimir}</span>
+          </button>
         </header>
       </Palco>
 
-      <div className="aparencia">
+      {!sem3D && <div className="aparencia">
         <fieldset>
           <legend>{t.pintura}</legend>
           {(Object.keys(t.pinturas) as Pintura[]).map((p) => (
@@ -102,15 +126,16 @@ export function App() {
           ))}
         </fieldset>
         <button type="button" aria-pressed={dentro} onClick={() => setDentro(!dentro)}>{t.porDentro}</button>
-      </div>
+      </div>}
 
       <main>
         <div className="corte">
-          <Prancha t={t} estado={estado} agir={agir} resultado={r} />
+          <Prancha t={t} estado={estado} agir={agir} resultado={r} bloqueada={falha?.isca === isca ? falha.peca : undefined} />
           <div className="acoes">
             {(['chumbo', 'garateia', 'argola'] as const).map((p) => (
-              <button key={p} type="button" onClick={() => agir({ tipo: 'adicionar', peca: p })}>{t.adicionar[p]}</button>
+              <button key={p} type="button" disabled={cheia} onClick={() => agir({ tipo: 'adicionar', peca: p })}>{t.adicionar[p]}</button>
             ))}
+            {cheia && <span>{t.limite(MAX_PECAS)}</span>}
             <span className="legenda">
               <span><b className="massa">↓</b> {t.centroPeso}</span>
               <span><b className="volume">↑</b> {t.centroVolume}</span>
@@ -124,21 +149,37 @@ export function App() {
         </div>
         <details><summary>{t.ignora}</summary><p>{t.ignorado}</p></details>
       </main>
+
+      <Arquivo
+        t={t} projeto={estado.atual} naoGuarda={naoGuarda} aberto={painel} fechar={() => setPainel(false)} recado={recado} avisar={setRecado}
+        abrir={(projeto) => agir({ tipo: 'abrir', projeto })}
+        aoImprimir={setFalha}
+      />
     </>
   )
 }
 
-interface PalcoProps { t: Textos; projeto: Projeto; resultado: Resultado | null; dentro: boolean; falando: boolean; children: ReactNode }
+interface PalcoProps { t: Textos; projeto: Projeto; resultado: Resultado | null; dentro: boolean; sem3D: boolean; mudar3D: (sem: boolean) => void; falando: boolean; children: ReactNode }
 
 /** Junta a cena 3D, que tem laço próprio, com os textos por cima dela. */
-function Palco({ t, projeto, resultado, dentro, falando, children }: PalcoProps) {
+function Palco({ t, projeto, resultado, dentro, sem3D, mudar3D, falando, children }: PalcoProps) {
   const caixa = useRef<HTMLDivElement>(null)
   const cena = useRef<Cena | null>(null)
-  const [sem3D, setSem3D] = useState(false)
 
   useLayoutEffect(() => {
-    try { cena.current = new Cena(caixa.current!) } catch { setSem3D(true) }
-    return () => { cena.current?.fechar(); cena.current = null }
+    const el = caixa.current!
+    const perdeu = () => mudar3D(true)
+    const voltou = () => mudar3D(false)
+    // Estes avisos não sobem da tela 3D para a caixa: só dá para ouvir na descida.
+    el.addEventListener('webglcontextlost', perdeu, true)
+    el.addEventListener('webglcontextrestored', voltou, true)
+    try { cena.current = new Cena(el) } catch { mudar3D(true) }
+    return () => {
+      el.removeEventListener('webglcontextlost', perdeu, true)
+      el.removeEventListener('webglcontextrestored', voltou, true)
+      cena.current?.fechar()
+      cena.current = null
+    }
   }, [])
   useLayoutEffect(() => cena.current?.mostrar(projeto), [projeto])
   useLayoutEffect(() => { if (resultado) cena.current?.assentar(resultado) }, [resultado])

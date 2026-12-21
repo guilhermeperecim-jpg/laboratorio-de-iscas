@@ -1,11 +1,9 @@
 import type { Peca, PesoCorpo } from '../fisica/massa.ts'
-import { alturaDoLado, raioRelativo, type FormaCorpo, type V3 } from '../forma/malha.ts'
+import { alturaDoLado, type FormaCorpo, type V3 } from '../forma/malha.ts'
 import { argola, chumbo, diametroChumbo, garateia, volumeAco } from '../pecas.ts'
+import { encaixar, MAX_PECAS, type Pintura, type Projeto } from '../projeto/formato.ts'
 import type { Isca } from '../simular.ts'
 
-export type Pintura = 'tucunare' | 'lambari' | 'osso'
-/** A pintura não entra na conta. */
-export interface Projeto { isca: Isca; pintura: Pintura }
 export interface Estado {
   atual: Projeto
   selecionada: number | null
@@ -30,10 +28,6 @@ export type Acao =
   | { tipo: 'desfazer' }
   | { tipo: 'refazer' }
 
-/** Faixa que a tela deixa usar em cada medida: mm, ou fração como em FormaCorpo. */
-export const ALCANCE = {
-  comprimento: [40, 200], altura: [8, 40], largura: [6, 40], pico: [0.2, 0.8], ventre: [0.2, 0.8], nariz: [0.5, 2], cauda: [0.5, 2],
-} as const
 const PASSOS = 100
 /** Onde tentar pôr uma peça nova, do nariz (0) à cauda (1). */
 const VAGAS = {
@@ -43,17 +37,6 @@ const VAGAS = {
 }
 
 export const iniciar = (projeto: Projeto): Estado => ({ atual: projeto, selecionada: 0, passado: [], futuro: [], gesto: 'nenhum' })
-
-function encaixar(f: FormaCorpo, p: Peca, x: number, z: number): Peca {
-  const preso = Math.max(0, Math.min(f.comprimento, x))
-  let altura = Math.max(-alturaDoLado(f, -1), Math.min(alturaDoLado(f, 1), z))
-  if (p.tipo === 'pendurado') {
-    const u = preso / f.comprimento
-    const lado = p.modelo === 'argola' && z > 0 ? 1 : -1
-    altura = u < 0.03 || u > 0.97 ? 0 : lado * alturaDoLado(f, lado) * raioRelativo(f, u)
-  }
-  return { ...p, posicao: [preso, 0, altura] }
-}
 
 function comForma(isca: Isca, forma: FormaCorpo): Isca {
   const pecas = isca.pecas.map((p) => {
@@ -111,7 +94,7 @@ export function reduzir(e: Estado, a: Acao): Estado {
     }
     case 'mover-peca': return mudar(e, { pecas: trocar(isca.pecas, a.indice, (p) => encaixar(isca.forma, p, a.x, a.z)) })
     case 'mudar-peca': return mudar(e, { pecas: trocar(isca.pecas, a.indice, (p) => comMassa(p, a.massa)) })
-    case 'adicionar': return mudar(e, { pecas: [...isca.pecas, nova(isca, a.peca)] }, { selecionada: isca.pecas.length })
+    case 'adicionar': return isca.pecas.length >= MAX_PECAS ? e : mudar(e, { pecas: [...isca.pecas, nova(isca, a.peca)] }, { selecionada: isca.pecas.length })
     case 'remover': return mudar(e, { pecas: isca.pecas.filter((_, i) => i !== a.indice) }, { selecionada: null })
     case 'corpo': return mudar(e, { corpo: a.corpo })
     case 'agua': return mudar(e, { agua: a.agua })

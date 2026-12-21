@@ -1,6 +1,7 @@
 import { useRef, type Dispatch } from 'react'
 import type { PesoCorpo } from '../fisica/massa.ts'
-import { ALCANCE, type Acao, type Estado } from './estado.ts'
+import { ALCANCE, MASSA, PREENCHIMENTO } from '../projeto/formato.ts'
+import type { Acao, Estado } from './estado.ts'
 import { Medida } from './Medida.tsx'
 import { nomeDaPeca, numero, type Textos } from './textos.ts'
 
@@ -42,7 +43,7 @@ export function PecaEscolhida({ t, estado, agir }: Props) {
       <h2>{p ? nomeDaPeca(t, p) : t.peca.livre}</h2>
       {i === null || !p ? <p>{t.escolha}</p> : (
         <>
-          <Medida key={i} t={t} agir={agir} nome={t.massa} valor={p.massa} min={0.05} max={p.tipo === 'interno' ? 10 : 5} passo={0.05} casas={2}
+          <Medida key={i} t={t} agir={agir} nome={t.massa} valor={p.massa} min={MASSA.chumbo[0]} max={MASSA[p.tipo === 'interno' ? 'chumbo' : 'garateia'][1]} passo={0.05} casas={2}
             unidade="g" mudar={(massa) => agir({ tipo: 'mudar-peca', indice: i, massa })} />
           <div className="linha">
             <span>{t.doNariz(numero(t, p.posicao[0], 0))}</span>
@@ -72,11 +73,11 @@ export function Material({ t, estado, agir, massaCorpo }: Props & { massaCorpo: 
               {Object.entries(PLASTICOS).map(([nome, d]) => <option key={nome} value={d}>{nome}</option>)}
             </select>
           </label>
-          <Medida t={t} agir={agir} nome={t.preenchimento} valor={corpo.preenchimento * 100} min={10} max={100} passo={1} casas={0} unidade="%"
+          <Medida t={t} agir={agir} nome={t.preenchimento} valor={corpo.preenchimento * 100} min={PREENCHIMENTO[0] * 100} max={PREENCHIMENTO[1] * 100} passo={1} casas={0} unidade="%"
             mudar={(v) => agir({ tipo: 'corpo', corpo: { ...corpo, preenchimento: v / 100 } })} />
         </>
       ) : (
-        <Medida t={t} agir={agir} nome={t.pesoCorpo} valor={corpo.massa} min={0.1} max={300} passo={0.1} casas={2} unidade="g" semControle
+        <Medida t={t} agir={agir} nome={t.pesoCorpo} valor={corpo.massa} min={MASSA.corpo[0]} max={MASSA.corpo[1]} passo={0.1} casas={2} unidade="g" semControle
           mudar={(massa) => agir({ tipo: 'corpo', corpo: { tipo: 'medido', massa } })} />
       )}
       <label className="marcar">

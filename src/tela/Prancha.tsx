@@ -1,10 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type PointerEvent } from 'react'
 import { alturaDoLado, raioRelativo, type FormaCorpo } from '../forma/malha.ts'
 import type { Resultado } from '../simular.ts'
-import { ALCANCE, type Acao, type Estado } from './estado.ts'
+import { ALCANCE } from '../projeto/formato.ts'
+import type { Acao, Estado } from './estado.ts'
 import { nomeDaPeca, numero, type Textos } from './textos.ts'
 
-interface Props { t: Textos; estado: Estado; agir: Dispatch<Acao>; resultado: Resultado | null }
+interface Props { t: Textos; estado: Estado; agir: Dispatch<Acao>; resultado: Resultado | null; bloqueada?: number }
 interface Vista { x: number; y: number; w: number; h: number }
 
 const ALCAS = ['nariz', 'cauda', 'dorso', 'ventre'] as const
@@ -36,7 +37,7 @@ function contorno(f: FormaCorpo): string {
   return `M${[...us.map((u) => ponto(u, 1)), ...us.reverse().map((u) => ponto(u, -1))].join('L')}Z`
 }
 
-export function Prancha({ t, estado, agir, resultado }: Props) {
+export function Prancha({ t, estado, agir, resultado, bloqueada }: Props) {
   const { isca } = estado.atual
   const f = isca.forma
   const svg = useRef<SVGSVGElement>(null)
@@ -147,7 +148,7 @@ export function Prancha({ t, estado, agir, resultado }: Props) {
     e.preventDefault()
   }
 
-  const errada = resultado?.estado === 'erro' ? resultado.peca : undefined
+  const errada = resultado?.estado === 'erro' ? resultado.peca : bloqueada
   const centros = resultado && resultado.estado !== 'erro' ? resultado : null
   const nomes: Record<Alca, string> = { nariz: t.puxarNariz, cauda: t.puxarCauda, dorso: t.puxarDorso, ventre: t.puxarVentre }
   const base = vista.y + vista.h - 5 * px

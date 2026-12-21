@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { FormaCorpo } from '../../forma/malha.ts'
-import type { Pintura } from '../estado.ts'
+import type { Pintura } from '../../projeto/formato.ts'
 
 /** Valores divididos por todos os materiais que tocam a água. */
 export const agua = { uTempo: { value: 0 }, uOnda: { value: 0 }, uPixel: { value: 1 } }

@@ -102,3 +102,9 @@ test('argola e garateia novas não nascem em cima de outra peça', () => {
   const xs = e.atual.isca.pecas.filter((p) => p.tipo === 'pendurado').map((p) => p.posicao[0]).sort((a, b) => a - b)
   for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThan(3)
 })
+
+test('para em 30 peças', () => {
+  const e = aplicar(inicio(), ...Array.from({ length: 40 }, (): Acao => ({ tipo: 'adicionar', peca: 'garateia' })))
+  expect(e.atual.isca.pecas).toHaveLength(30)
+  expect(e.selecionada).toBe(29)
+})

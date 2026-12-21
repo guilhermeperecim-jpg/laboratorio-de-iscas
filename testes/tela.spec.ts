@@ -1,33 +1,5 @@
-import { expect, test as base, type Locator, type Page } from '@playwright/test'
-
-/** Todo teste falha se a página soltar um erro. */
-const test = base.extend<{ semErros: void }>({
-  semErros: [async ({ page }, usar) => {
-    const erros: string[] = []
-    page.on('pageerror', (e) => erros.push(e.message))
-    page.on('console', (m) => { if (m.type() === 'error') erros.push(m.text()) })
-    await usar()
-    expect(erros).toEqual([])
-  }, { auto: true }],
-})
-
-const veredito = (page: Page) => page.locator('#veredito h1')
-const comprimento = (page: Page) => page.getByRole('textbox', { name: 'Comprimento' })
-const peca = (page: Page, nome: RegExp) => page.locator('#corte').getByRole('button', { name: nome })
-const angulo = async (page: Page) => Number((await page.locator('#veredito').innerText()).match(/(\d+)°/)?.[1])
-
-async function puxar(page: Page, alvo: Locator, dx: number, dy: number) {
-  await alvo.scrollIntoViewIfNeeded()
-  const c = (await alvo.boundingBox())!
-  const [x, y] = [c.x + c.width / 2, c.y + c.height / 2]
-  await page.mouse.move(x, y)
-  await page.mouse.down()
-  await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 6 })
-  await page.mouse.move(x + dx, y + dy, { steps: 6 })
-  await page.mouse.up()
-}
-/** Pixels por milímetro no corte. */
-const escala = (page: Page) => page.locator('#corte').evaluate((s) => (s as unknown as SVGSVGElement).getScreenCTM()!.a)
+import type { Locator, Page } from '@playwright/test'
+import { angulo, comprimento, escala, expect, peca, puxar, test, veredito } from './pagina.ts'
 
 test.beforeEach(async ({ page }) => { await page.goto('/') })
 
@@ -178,6 +150,8 @@ test('sem 3D, o corte e o resultado continuam', async ({ page }) => {
   })
   await page.reload()
   await expect(page.getByText('Este navegador não mostra 3D')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ver por dentro' })).toHaveCount(0)
+  await expect(page.getByRole('radio', { name: 'Tucunaré' })).toHaveCount(0)
   await expect(veredito(page)).toHaveText('Boia')
   await expect(peca(page, /^Chumbo/)).toBeVisible()
 })
@@ -272,7 +246,7 @@ test('no celular, dá para acertar tudo com o dedo e o foco nunca fica escondido
   test.skip(info.project.name !== 'celular')
   await expect(veredito(page)).toHaveText('Boia')
   const pequenos = await page.locator('button, select, summary, #corte .toque, input[type=range], .campo input, .opcoes label, .aparencia label, .marcar').evaluateAll((es) =>
-    es.map((e) => ({ e: e.outerHTML.slice(0, 80), h: e.getBoundingClientRect().height })).filter(({ h }) => h < 43.5))
+    es.filter((e) => !e.closest('dialog')).map((e) => ({ e: e.outerHTML.slice(0, 80), h: e.getBoundingClientRect().height })).filter(({ h }) => h < 43.5))
   expect(pequenos).toEqual([])
 
   const escondidos = () => page.evaluate(() => {
@@ -287,4 +261,27 @@ test('no celular, dá para acertar tudo com o dedo e o foco nunca fica escondido
   }
   await page.setViewportSize({ width: 667, height: 375 })
   await expect(page.locator('#palco')).toHaveCSS('position', 'relative')
+})
+
+test('se a placa de vídeo falha no meio do uso, aparece o aviso, e some quando ela volta', async ({ page }) => {
+  await expect(veredito(page)).toHaveText('Boia')
+  const aviso = page.getByText('Este navegador não mostra 3D')
+  await expect(aviso).toHaveCount(0)
+  await page.locator('#cena canvas').evaluate((c) => {
+    const gl = (c as HTMLCanvasElement).getContext('webgl2')!
+    ;(window as any).perda = gl.getExtension('WEBGL_lose_context')
+    ;(window as any).perda.loseContext()
+  })
+  await expect(aviso).toBeVisible()
+  await expect(peca(page, /^Chumbo/)).toBeVisible()
+  await page.evaluate(() => (window as any).perda.restoreContext())
+  await expect(aviso).toHaveCount(0)
+})
+
+test('com 30 peças, os botões de adicionar desligam e dizem por quê', async ({ page }) => {
+  const mais = page.getByRole('button', { name: 'Adicionar garateia' })
+  await expect(page.getByText('Cabem até 30 peças')).toHaveCount(0)
+  for (let i = 0; i < 26; i++) await mais.click()
+  await expect(mais).toBeDisabled()
+  await expect(page.getByText('Cabem até 30 peças')).toBeVisible()
 })

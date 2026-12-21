@@ -1,3 +1,4 @@
+import type { Bloqueio } from '../exportar/metades.ts'
 import type { Peca } from '../fisica/massa.ts'
 
 export type Lingua = 'pt' | 'en'
@@ -75,8 +76,54 @@ const pt = {
   ignora: 'O que esta conta não considera',
   ignorado: 'Nado, linha, correnteza, barbela, ar preso e água que entra no corpo. O balanço da animação é ilustrativo: o que o programa calcula é a posição em que a isca para.',
   outraLingua: 'English',
+
+  salvarImprimir: 'Salvar e imprimir',
+  salvar: 'Salvar',
+  eImprimir: 'e imprimir',
+  fechar: 'Fechar',
+  fecharAviso: 'Fechar aviso',
+  limite: (n: number) => `Cabem até ${n} peças.`,
+  link: 'Link da isca',
+  sobreLink: 'A isca vai inteira dentro do endereço. Quem abrir vê uma cópia e pode mudar sem mexer na sua.',
+  copiarLink: 'Copiar link',
+  arquivo: 'Arquivo',
+  sobreArquivo: 'O navegador guarda sozinho a última isca que você mudou. Baixe um arquivo para ter outra cópia ou guardar mais de uma.',
+  baixarArquivo: 'Baixar arquivo',
+  abrirArquivo: 'Abrir arquivo',
+  impressao: 'Impressão 3D',
+  sobreImpressao: 'Um STL com as duas metades, já com o lugar dos chumbos e os furos dos pitões: 1,2 mm de diâmetro e 8 mm de fundo.',
+  montagem: [
+    'Imprima com o lado cortado na mesa, como já vem.',
+    'Pese as duas metades junto com os pitões e digite o peso em “Pesei o corpo na balança”. A impressora não preenche igual à conta.',
+    'Ponha os chumbos nas cavidades e os pitões nos furos.',
+    'Cole as metades e vede bem, para não entrar água.',
+  ],
+  baixarStl: 'Baixar STL',
+  gerando: 'Gerando…',
+  nomeArquivo: 'isca',
+  metades: 'metades',
+  aviso: {
+    'veio-do-link': 'Esta isca veio do link. Desfazer traz a sua de volta.',
+    'link-estragado': 'Este link está incompleto ou estragado. A sua isca continua aqui.',
+    'arquivo-estragado': 'Este arquivo não é de uma isca ou está estragado. A sua isca continua aqui.',
+    'versao-nova': 'Esta isca foi feita numa versão mais nova do programa. Recarregue a página e tente de novo.',
+    'guardada-estragada': 'A isca guardada neste navegador não abriu. Começamos com um exemplo.',
+    'nao-guarda': 'Este navegador não deixa guardar a isca. Baixe o arquivo ou copie o link antes de sair.',
+    copiado: 'Link copiado.',
+    'copie-a-mao': 'O navegador não deixou copiar. Copie o link selecionado.',
+    'stl-pronto': 'STL baixado. Abra no programa da sua impressora.',
+  },
+  bloqueio: {
+    'parede-fina': 'sobra menos de 1,2 mm de parede em volta deste chumbo. Puxe para o meio do corpo ou use um menor.',
+    'pesos-perto': 'está a menos de 1,2 mm de outro chumbo. Afaste um do outro.',
+    'furo-na-parede': 'o corpo é fino demais aqui para o furo do pitão, que tem 8 mm. Engrosse esta parte ou mude a peça de lugar.',
+    'furo-no-peso': 'o furo do pitão passa perto demais de um chumbo. Afaste um do outro.',
+    'furos-perto': 'o furo do pitão passa perto demais de outro furo. Afaste as duas peças.',
+    'nao-gerou': 'Não consegui gerar o arquivo. Confira a internet ou mude um pouco a isca, e tente de novo.',
+  } satisfies Record<Bloqueio, string>,
 }
 export type Textos = typeof pt
+export type Aviso = keyof Textos['aviso']
 
 const en: Textos = {
   codigo: 'en',
@@ -151,6 +198,51 @@ const en: Textos = {
   ignora: 'What this calculation leaves out',
   ignorado: 'Swimming action, line, current, diving lip, trapped air and water getting into the body. The rocking motion is only for show: the program calculates the position where the lure comes to rest.',
   outraLingua: 'Português',
+
+  salvarImprimir: 'Save and print',
+  salvar: 'Save',
+  eImprimir: 'and print',
+  fechar: 'Close',
+  fecharAviso: 'Dismiss message',
+  limite: (n) => `Up to ${n} parts fit.`,
+  link: 'Lure link',
+  sobreLink: 'The whole lure travels inside the address. Whoever opens it gets a copy and can change it without touching yours.',
+  copiarLink: 'Copy link',
+  arquivo: 'File',
+  sobreArquivo: 'The browser saves the last lure you changed on its own. Download a file to have another copy or to keep more than one.',
+  baixarArquivo: 'Download file',
+  abrirArquivo: 'Open file',
+  impressao: '3D printing',
+  sobreImpressao: 'One STL with both halves, with room for the weights and holes for the screw eyes: 1.2 mm wide and 8 mm deep.',
+  montagem: [
+    'Print with the cut side on the bed, the way it comes.',
+    'Weigh both halves together with the screw eyes and type it in “I weighed the body on a scale”. The printer does not fill it exactly like the calculation.',
+    'Put the weights in the cavities and the screw eyes in the holes.',
+    'Glue the halves and seal them well, so no water gets in.',
+  ],
+  baixarStl: 'Download STL',
+  gerando: 'Generating…',
+  nomeArquivo: 'lure',
+  metades: 'halves',
+  aviso: {
+    'veio-do-link': 'This lure came from the link. Undo brings yours back.',
+    'link-estragado': 'This link is incomplete or damaged. Your lure is still here.',
+    'arquivo-estragado': 'This file is not a lure or is damaged. Your lure is still here.',
+    'versao-nova': 'This lure was made in a newer version of the program. Reload the page and try again.',
+    'guardada-estragada': 'The lure saved in this browser could not be opened. We started from an example.',
+    'nao-guarda': 'This browser does not allow saving the lure. Download the file or copy the link before you leave.',
+    copiado: 'Link copied.',
+    'copie-a-mao': 'The browser did not allow copying. Copy the selected link.',
+    'stl-pronto': 'STL downloaded. Open it in your printer’s program.',
+  },
+  bloqueio: {
+    'parede-fina': 'less than 1.2 mm of wall is left around this weight. Pull it to the middle of the body or use a smaller one.',
+    'pesos-perto': 'it is less than 1.2 mm from another weight. Move them apart.',
+    'furo-na-parede': 'the body is too thin here for the screw eye hole, which is 8 mm deep. Make this part thicker or move the piece.',
+    'furo-no-peso': 'the screw eye hole passes too close to a weight. Move them apart.',
+    'furos-perto': 'the screw eye hole passes too close to another hole. Move the two pieces apart.',
+    'nao-gerou': 'The file could not be generated. Check your connection or change the lure a little, and try again.',
+  },
 }
 
 export const TEXTOS: Record<Lingua, Textos> = { pt, en }
