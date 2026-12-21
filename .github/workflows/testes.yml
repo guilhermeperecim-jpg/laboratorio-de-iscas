@@ -21,7 +21,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [computador, celular]
+        include:
+          - nome: celular
+            args: --project=celular
+          - nome: computador-1
+            args: --project=computador --shard=1/2 --workers=1
+          - nome: computador-2
+            args: --project=computador --shard=2/2 --workers=1
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -30,10 +36,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e -- --project=${{ matrix.project }} --reporter=list
+      - run: npm run e2e -- ${{ matrix.args }} --reporter=list
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-falhas-${{ matrix.project }}
+          name: playwright-falhas-${{ matrix.nome }}
           path: test-results/
           if-no-files-found: ignore
