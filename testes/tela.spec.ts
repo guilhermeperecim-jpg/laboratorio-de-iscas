@@ -5,7 +5,7 @@ test.beforeEach(async ({ page }) => { await page.goto('/') })
 
 test('abre com a isca que boia, e cada exemplo mostra o seu resultado', async ({ page }) => {
   await expect(veredito(page)).toHaveText('Boia')
-  await page.getByRole('button', { name: 'Suspensa' }).click()
+  await page.getByRole('button', { name: 'Suspensa', exact: true }).click()
   await expect(veredito(page)).toHaveText('Suspensa')
   await page.getByRole('button', { name: 'Que afunda' }).click()
   await expect(veredito(page)).toHaveText('Afunda')
@@ -103,8 +103,38 @@ test('peso da balança entra na conta e volta a ser estimado', async ({ page }) 
   await expect(veredito(page)).toHaveText('Boia')
 })
 
+test('“Deixar suspensa” acerta o chumbo num passo só, mesmo com a isca sendo puxada', async ({ page }) => {
+  const botao = page.getByRole('button', { name: 'Deixar suspensa' })
+  await page.getByRole('radio', { name: 'Normal' }).check({ force: true })
+  await botao.click()
+  await expect(veredito(page)).toHaveText('Suspensa')
+  await expect(botao).toBeDisabled()
+  await page.getByRole('button', { name: 'Desfazer' }).click()
+  await expect(veredito(page)).toHaveText('Boia')
+})
+
+test('a isca suspensa quase em pé não fica atrás dos controles da cena', async ({ page }, info) => {
+  test.skip(info.project.name !== 'computador')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByRole('textbox', { name: 'Peso da peça' }).fill('4,44')
+  await page.keyboard.press('Enter')
+  await expect(veredito(page)).toHaveText('Suspensa')
+  await expect(page.locator('#cena')).toHaveAttribute('data-movimento', 'nao')
+  const [controles, rotulo] = await Promise.all(['.puxada', '.rotulo-angulo'].map(async (s) => (await page.locator(s).boundingBox())!))
+  expect(rotulo.y).toBeGreaterThan(controles.y + controles.height)
+})
+
+test('sem chumbo para acertar, “Deixar suspensa” diz o que fazer, e o aviso some quando a isca muda', async ({ page }) => {
+  await page.getByRole('button', { name: 'Tirar da isca' }).click()
+  await page.getByRole('button', { name: 'Deixar suspensa' }).click()
+  const aviso = page.getByText('Ponha outro chumbo')
+  await expect(aviso).toBeVisible()
+  await page.getByRole('button', { name: 'Adicionar chumbo' }).click()
+  await expect(aviso).toHaveCount(0)
+})
+
 test('água salgada segura mais', async ({ page }) => {
-  await page.getByRole('button', { name: 'Suspensa' }).click()
+  await page.getByRole('button', { name: 'Suspensa', exact: true }).click()
   await expect(veredito(page)).toHaveText('Suspensa')
   await page.getByRole('radio', { name: 'Salgada' }).check({ force: true })
   await expect(veredito(page)).toHaveText('Boia')
@@ -181,6 +211,7 @@ test('Delete e Ctrl+Z no meio de um arraste não atrapalham', async ({ page }) =
 
 for (const [nome, dy] of [['Puxar o dorso', 40], ['Puxar o dorso', -90], ['Puxar a barriga', -40]] as const) {
   test(`${nome} ${dy} px e voltar deixa tudo como estava`, async ({ page }) => {
+    await page.getByText('Ajuste fino da forma').click()
     const campos = ['Altura', 'Barriga', 'Ponto mais alto'].map((n) => page.getByRole('textbox', { name: n }))
     const antes = await Promise.all(campos.map((c) => c.inputValue()))
     const [x, y] = await meio(alca(page, nome))
@@ -253,7 +284,7 @@ test('no celular, dá para acertar tudo com o dedo e o foco nunca fica escondido
     const palco = document.getElementById('palco')!
     return !palco.contains(e) && getComputedStyle(palco).position === 'sticky' && e.getBoundingClientRect().top < palco.getBoundingClientRect().bottom - 1 ? e.outerHTML.slice(0, 80) : null
   })
-  await page.locator('main summary').focus()
+  await page.locator('main > details summary').focus()
   for (let i = 0; i < 30; i++) {
     await page.keyboard.press('Shift+Tab')
     expect(await escondidos()).toBeNull()

@@ -80,7 +80,7 @@ export class Cena {
   private antes = 0
   private calmo = matchMedia('(prefers-reduced-motion: reduce)')
   private aoMudarTamanho = new ResizeObserver(() => this.medir())
-  private lado = { w: 1, h: 1, celular: false, meio: MEIO }
+  private lado = { w: 1, h: 1, celular: false, largo: false, meio: MEIO }
   private caixa: HTMLElement
 
   constructor(caixa: HTMLElement) {
@@ -180,7 +180,7 @@ export class Cena {
     if (!w || !h) return
     // A mesma medida do estilo.css: `w` não conta a barra de rolagem.
     const celular = matchMedia('(max-width: 759px)').matches
-    this.lado = { w, h, celular, meio: celular ? 0.5 : w < 1000 ? 0.7 : MEIO }
+    this.lado = { w, h, celular, largo: matchMedia('(min-width: 1341px)').matches, meio: celular ? 0.5 : w < 1000 ? 0.7 : MEIO }
     this.gl.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.gl.setSize(w, h)
     this.escala.x = 0
@@ -381,7 +381,7 @@ export class Cena {
   /** Avança `dt` segundos, desenha e diz se ainda há o que mover. */
   private pintarQuadro(dt: number): boolean {
     if (!this.projeto) return false
-    const { w, h, celular, meio } = this.lado
+    const { w, h, celular, largo, meio } = this.lado
     const f = this.projeto.isca.forma
     const r = this.resultado
     const calmo = this.calmo.matches
@@ -396,7 +396,9 @@ export class Cena {
     const linhaParada = fundo ? (celular ? 0.27 : 0.17) : celular ? 0.42 : 0.38, linha = puxando ? -0.12 : linhaParada
     this.linha = calmo ? { x: linha, v: 0 } : passoMola(this.linha, linha, dt, 0.8, 0.95)
     // Embaixo ficam os botões, ou o texto no celular.
-    const livre = h * (1 - linhaParada) - (celular ? 96 : 54)
+    const embaixo = h - (celular ? 96 : 54), livre = embaixo - h * linhaParada
+    // Em cima, o cabeçalho e, onde cabem na cena, os controles das partes e do recolhimento.
+    const emCima = celular ? 84 : largo ? 98 : 56
     const inclinada = r?.postura.tipo === 'definida' && r.postura.inclinacao ? Math.abs(Math.sin((r.postura.inclinacao * Math.PI) / 180)) : 0
     const metade = (f.comprimento * inclinada + f.altura * Math.sqrt(1 - inclinada ** 2)) / 2
     // Fundura do centro da isca que boia, em mm.
@@ -407,7 +409,7 @@ export class Cena {
     const guinando = f.barbela && partes(f) === 1 && !calmo
     const faixa = guinando ? f.comprimento * Math.sin(BALANCO + (celular ? 0 : VIES)) : Math.min(u.varre, 0.9 * f.comprimento)
     const maior = Math.min(w / (celular ? 118 : 200), (w * (celular ? 0.8 : 0.52)) / f.comprimento)
-    const pxParada = Math.min(maior, ...(fundo ? [(livre * 0.92) / (2 * metade + 24)] : [livre / (centro + metade + 22), (h * linhaParada - (celular ? 84 : 44)) / Math.max(1, metade - centro + 4)]))
+    const pxParada = Math.min(maior, ...(fundo ? [(0.92 * Math.min(livre, embaixo - emCima)) / (2 * metade + 24)] : [livre / (centro + metade + 22), (h * linhaParada - (celular || largo ? 84 : 44)) / Math.max(1, metade - centro + 4)]))
     const px = puxando ? Math.min(maior, (chao - teto) / ((faixa + f.largura) * Math.sin(DO_ALTO) + (f.altura + 20) * Math.cos(DO_ALTO))) : pxParada
     this.escala = calmo || !this.escala.x ? { x: px, v: 0 } : passoMola(this.escala, px, dt, 1, 0.95)
     const e = this.escala.x
@@ -424,7 +426,7 @@ export class Cena {
     let alvo: Alvo = { cima: this.estado.cima, nivel: this.estado.nivel.x }
     if (r) {
       const parada = r.postura.tipo === 'definida' ? r.postura.cima : this.estado.cima
-      const nivel = r.estado === 'boia' ? centro : (livre / pxParada) * (r.estado === 'afunda' ? 0.48 : 0.4)
+      const nivel = r.estado === 'boia' ? centro : Math.max(livre * (r.estado === 'afunda' ? 0.48 : 0.4), emCima - h * linhaParada + (metade + 8) * pxParada) / pxParada
       const a = (u.inclinacao * Math.PI) / 180
       alvo = { cima: puxando ? [-Math.sin(a), 0, Math.cos(a)] : parada, nivel }
       this.estado = calmo ? { cima: alvo.cima, velCima: [0, 0, 0], nivel: { x: nivel, v: 0 } } : passoCorpo(this.estado, alvo, dt)

@@ -26,10 +26,10 @@ Quem faz a própria isca costuma acertar o chumbo por tentativa: imprime, cola, 
 - **Cinco cores de água, de dia e de noite:** limpa, verde, cor de chá, barrenta e azul. À noite, a lanterna segue o mouse.
 - **Quatro acabamentos:** fosca, com verniz, cromada e holográfica, que reflete a luz escama por escama.
 - **Corte lateral editável:** puxe o contorno, os chumbos, as garateias e as argolas com mouse, dedo ou teclado.
-- **Resultado em palavras:** o estado, o ângulo, o peso e quantos gramas faltam ou sobram para ficar suspensa.
+- **Resultado em palavras:** o estado, o ângulo, o peso e quantos gramas faltam ou sobram para ficar suspensa. O botão “Deixar suspensa” acerta o peso do chumbo sozinho.
 - **Arquivo para impressão 3D:** um STL com as duas metades, as cavidades dos chumbos, os furos dos pitões e os furos para dois pinos de alinhamento, feitos de pedaços de filamento. Na articulada, cada parte sai separada, com o canal do pino de aço e os rasgos onde os olhais giram. A barbela sai deitada e separada, para colar no encaixe que o corpo já traz. Se a parede ficar fina demais, o programa não gera o arquivo e diz qual peça mudar.
 - **Prévia em 3D antes de baixar:** gire as peças do próprio arquivo e veja a isca montada, por dentro ou deitada na mesa da impressora.
-- **Ajuste para a impressora:** uma peça de teste com quatro folgas de cada furo mostra qual medida usar antes de gastar plástico na isca.
+- **Ajuste para a impressora:** uma peça de teste com quatro folgas de cada furo, e do encaixe da barbela, mostra qual medida usar antes de gastar plástico na isca.
 - **Link com a isca dentro:** o projeto inteiro vai no endereço, sem servidor e sem conta. Também salva sozinho no navegador e em arquivo.
 - Português e inglês, computador e celular, desfazer e refazer.
 

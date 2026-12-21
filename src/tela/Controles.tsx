@@ -28,10 +28,13 @@ export function Corpo({ t, estado, agir }: Props) {
       {mm('comprimento', 1)}
       {mm('altura', 0.5)}
       {mm('largura', 0.5)}
-      {parte('pico', 0, 1)}
-      {parte('ventre', 0, 1)}
-      {parte('nariz', 0.5, 2)}
-      {parte('cauda', 0.5, 2)}
+      <details>
+        <summary>{t.ajusteFino}</summary>
+        {parte('pico', 0, 1)}
+        {parte('ventre', 0, 1)}
+        {parte('nariz', 0.5, 2)}
+        {parte('cauda', 0.5, 2)}
+      </details>
     </section>
   )
 }

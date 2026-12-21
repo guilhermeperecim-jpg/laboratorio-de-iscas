@@ -4,6 +4,7 @@ import { MAX_PECAS, type Acabamento, type Pintura, type Projeto } from '../proje
 import type { Isca, Resultado } from '../simular.ts'
 import { pesarBarbela } from '../forma/barbela.ts'
 import { partes } from '../forma/malha.ts'
+import { suspender } from '../suspender.ts'
 import { Arquivo, type Falha, type Recado } from './Arquivo.tsx'
 import { AGUAS, ambiente, type Cor, type CorDaAgua, type Luz } from './cena/ambiente.ts'
 import { Cena } from './cena/cena.ts'
@@ -46,6 +47,8 @@ export function App() {
   const [naoGuarda, setNaoGuarda] = useState(false)
   const [painel, setPainel] = useState(false)
   const [falha, setFalha] = useState<Falha | null>(null)
+  /** A isca em que o ajuste não deu certo; mudou, o aviso some. */
+  const [semAjuste, setSemAjuste] = useState<Isca | null>(null)
   const [sem3D, setSem3D] = useState(false)
   const [calculado, setCalculado] = useState<{ r: Resultado; isca: Isca } | null>(null)
   const [dentro, setDentro] = useState(false)
@@ -103,6 +106,14 @@ export function App() {
     const nova = lingua === 'pt' ? 'en' : 'pt'
     setLingua(nova)
     try { localStorage.setItem(CHAVE_LINGUA, nova) } catch { /* só não lembra na próxima visita */ }
+  }
+
+  function deixarSuspensa() {
+    const ajuste = suspender(isca, estado.selecionada)
+    if (!ajuste) return setSemAjuste(isca)
+    // Sendo puxada, o resultado não diria que ficou suspensa.
+    setVelocidade(0)
+    agir({ tipo: 'trocar-peca', ...ajuste })
   }
 
   const r = calculado?.r ?? null
@@ -181,13 +192,15 @@ export function App() {
           <Prancha t={t} estado={estado} agir={agir} resultado={r} bloqueada={falha?.isca === isca ? falha.peca : undefined} />
           <div className="acoes">
             {(['chumbo', 'garateia', 'argola'] as const).map((p) => (
-              <button key={p} type="button" disabled={cheia} onClick={() => agir({ tipo: 'adicionar', peca: p })}>{t.adicionar[p]}</button>
+              <button key={p} type="button" disabled={cheia} aria-label={t.adicionar[p]} onClick={() => agir({ tipo: 'adicionar', peca: p })}>+ {t.peca[p === 'chumbo' ? 'interno' : p]}</button>
             ))}
+            <button type="button" disabled={!r || r.estado === 'erro' || r.estado === 'suspensa'} onClick={deixarSuspensa}>{t.deixarSuspensa}</button>
             {cheia && <span>{t.limite(MAX_PECAS)}</span>}
             <span className="legenda">
               <span><b className="massa">↓</b> {t.centroPeso}</span>
               <span><b className="volume">↑</b> {t.centroVolume}</span>
             </span>
+            <p role="status" className="aviso">{semAjuste === isca && t.naoSuspende}</p>
           </div>
           <MedidasDaBarbela t={t} estado={estado} agir={agir} />
         </div>

@@ -24,7 +24,7 @@ export const ENTRE_METADES = 5
 export const ENTRE_PARTES = 4
 /** Onde a argola do olhal gira em volta do pino da articulação. */
 const RASGO = { raio: 3, alto: 3 }
-/** Quanto a barbela entra no corpo, e quanto o encaixe passa dela em cada medida. */
+/** Quanto a barbela entra no corpo, e quanto falta para ela encostar no fundo. */
 const LINGUETA = { fundo: 7, minimo: 3, folga: 0.3 }
 
 const distancia = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
@@ -69,14 +69,14 @@ function articulacao(f: FormaCorpo, corte: number, folgas: Folgas) {
 }
 
 /** O que o encaixe da barbela ocupa, até `fundo` mm para dentro da barriga. */
-function encaixeDaBarbela(f: FormaCorpo, fundo: number) {
-  const { raiz, direcao } = lugarDaBarbela(f)!, largo = larguraDaLingueta(f) + LINGUETA.folga
+function encaixeDaBarbela(f: FormaCorpo, fundo: number, folga: number) {
+  const { raiz, direcao } = lugarDaBarbela(f)!, largo = larguraDaLingueta(f) + folga
   const colunas = Math.ceil(largo), dentro = direcao.map((v) => -v) as V3
   const pontos = Array.from({ length: 2 * fundo + 1 }, (_, i) => Array.from({ length: colunas + 1 }, (_, j) => {
     const [x, , z] = andar(raiz, dentro, i / 2)
     return [x, (j / colunas - 0.5) * largo, z] as V3
   }))
-  return { largo, raio: (ESPESSURA + LINGUETA.folga) / 2, pontos }
+  return { largo, raio: (ESPESSURA + folga) / 2, pontos }
 }
 
 /** Confere as paredes e escolhe onde vão os pinos: um perto de cada ponta de cada parte, ou nenhum se não couberem os dois. */
@@ -123,7 +123,7 @@ function planejar({ forma, pecas }: Isca, folgas: Folgas): { bloqueio: Impressao
   let lingueta = 0
   if (forma.barbela) {
     for (let fundo = LINGUETA.fundo; !lingueta && fundo >= LINGUETA.minimo; fundo -= 0.5) {
-      const { raio, pontos } = encaixeDaBarbela(forma, fundo)
+      const { raio, pontos } = encaixeDaBarbela(forma, fundo, folgas.barbela)
       const cabe = pontos.every((fileira, i) => fileira.every((p) =>
         // Perto da boca o corpo ainda está começando, como nos furos. Quem segura a barbela é o fundo.
         (i < fundo || material(p) - (i === 2 * fundo ? raio + PAREDE : 0) >= 0) && livre(p, raio) && pecas.every((o) =>
@@ -234,7 +234,7 @@ export function gerarImpressao(modulo: ManifoldToplevel, isca: Isca, folgas: Fol
       }
     }
     if (forma.barbela) {
-      const { raiz, direcao } = lugarDaBarbela(forma)!, { largo, raio } = encaixeDaBarbela(forma, plano.lingueta)
+      const { raiz, direcao } = lugarDaBarbela(forma)!, { largo, raio } = encaixeDaBarbela(forma, plano.lingueta, folgas.barbela)
       const caixa = guardar(guardar(Manifold.cube([plano.lingueta + 4, largo, 2 * raio], true)).translate([plano.lingueta / 2 - 2, 0, 0]))
       vazios.push(guardar(guardar(caixa.rotate([0, (Math.atan2(direcao[2], -direcao[0]) * 180) / Math.PI, 0])).translate(raiz)))
     }
@@ -251,16 +251,19 @@ export function gerarImpressao(modulo: ManifoldToplevel, isca: Isca, folgas: Fol
 /**
  * Bloco com as quatro folgas de cada furo, cortado e deitado como a isca, para a impressora errar igual.
  * Um canto cortado marca a coluna mais justa. A cavidade é a do maior chumbo da isca.
+ * Com barbela, traz também os encaixes, em cima, e uma lingueta solta para provar.
  */
-export function gerarTeste(modulo: ManifoldToplevel, { pecas }: Isca): Impressao {
+export function gerarTeste(modulo: ManifoldToplevel, { forma, pecas }: Isca): Impressao {
   const { Manifold } = modulo
   const chumbo = Math.max(0, ...pecas.map((p) => (p.tipo === 'interno' ? p.diametro : 0))) || diametroChumbo(1)
   const maior = chumbo + Math.max(...OPCOES.chumbo)
-  const coluna = Math.max(10, maior + 2 * PAREDE), meia = Math.max(FUNDO_PINO + 1.5, maior / 2 + 1.5)
+  const coluna = Math.max(10, maior + 2 * PAREDE), lingueta = forma.barbela ? larguraDaLingueta(forma) : 0
+  const meia = Math.max(FUNDO_PINO + 1.5, maior / 2 + 1.5, (lingueta + Math.max(...OPCOES.barbela)) / 2 + PAREDE)
   const alturaPino = FUNDO_FURO + 4, alturaChumbo = alturaPino + 3 + maior / 2
+  const topo = alturaChumbo + maior / 2 + 1.5 + (lingueta && LINGUETA.fundo)
   return comLimpeza((guardar) => {
     const lado = 3 * Math.SQRT2
-    const bloco = guardar(guardar(Manifold.cube([4 * coluna, 2 * meia, alturaChumbo + maior / 2 + 1.5])).translate([0, -meia, 0]))
+    const bloco = guardar(guardar(Manifold.cube([4 * coluna, 2 * meia, topo])).translate([0, -meia, 0]))
     const vazios = [guardar(guardar(Manifold.cube([lado, 2 * meia + 2, lado], true)).rotate([0, 45, 0]))]
     for (let i = 0; i < 4; i++) {
       const x = (i + 0.5) * coluna
@@ -269,7 +272,10 @@ export function gerarTeste(modulo: ManifoldToplevel, { pecas }: Isca): Impressao
         furoDoPino(modulo, guardar, [x, 0, alturaPino], OPCOES.pino[i] / 2),
         guardar(guardar(Manifold.sphere((chumbo + OPCOES.chumbo[i]) / 2, 64)).translate([x, 0, alturaChumbo])),
       )
+      const folga = OPCOES.barbela[i]
+      if (lingueta) vazios.push(guardar(guardar(Manifold.cube([ESPESSURA + folga, lingueta + folga, 2 * LINGUETA.fundo], true)).translate([x, 0, topo])))
     }
-    return cortar(modulo, guardar, guardar(bloco.subtract(guardar(Manifold.union(vazios)))), 0)
+    const solta = lingueta ? [guardar(guardar(Manifold.cube([LINGUETA.fundo + 10, lingueta, ESPESSURA])).translate([-LINGUETA.fundo - 10 - ENTRE_METADES, 0, 0]))] : []
+    return cortar(modulo, guardar, guardar(bloco.subtract(guardar(Manifold.union(vazios)))), 0, solta)
   })
 }

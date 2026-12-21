@@ -189,9 +189,9 @@ export function Arquivo({ t, projeto, naoGuarda, aberto, fechar, recado, avisar,
             <ol>{t.montagem(partes(projeto.isca.forma), !!projeto.isca.forma.barbela).map((passo) => <li key={passo}>{passo}</li>)}</ol>
             <details>
               <summary>{t.ajuste}</summary>
-              <p>{t.sobreAjuste}</p>
+              <p>{t.sobreAjuste}{projeto.isca.forma.barbela && ` ${t.provarBarbela}`}</p>
               <button type="button" aria-disabled={gerando !== null} onClick={() => void imprimir('teste')}>{gerando === 'teste' ? t.gerando : t.baixarTeste}</button>
-              {(Object.keys(OPCOES) as (keyof Folgas)[]).map((qual) => (
+              {(Object.keys(OPCOES) as (keyof Folgas)[]).filter((qual) => qual !== 'barbela' || projeto.isca.forma.barbela).map((qual) => (
                 <label key={qual} className="linha">
                   {t.folga[qual]}
                   <select value={folgas[qual]} onChange={(e) => mudarFolga(qual, Number(e.target.value))}>

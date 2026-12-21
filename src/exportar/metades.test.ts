@@ -143,6 +143,28 @@ test('peça de teste de isca sem chumbo também sai', () => {
   expect(gerarTeste(m, isca([])).ok).toBe(true)
 })
 
+test('com barbela, a peça de teste traz quatro encaixes e a lingueta solta', () => {
+  const comBarbela = isca([], { barbela: { comprimento: 19, largura: 16, angulo: 45 } })
+  const pecas = pecasFechadas(abrirStl(gerarTeste(m, comBarbela))), sem = pecasFechadas(abrirStl(gerarTeste(m, isca([]))))
+  expect(pecas).toHaveLength(3)
+  const [lingueta, ...metades] = pecas.sort((a, b) => volume(a) - volume(b))
+  const [z0, z1] = faixa(lingueta, 2), [y0, y1] = faixa(lingueta, 1)
+  expect([z0, z1 - z0]).toEqual([0, expect.closeTo(1.6, 3)])
+  const largo = y1 - y0
+  // O bloco cresce só na altura; o que falta nele é o vazio dos quatro encaixes.
+  const [x0, x1] = faixa(metades[0], 0), cresce = faixa(metades[0], 1), antes = faixa(sem[0], 1)
+  const extra = (cresce[1] - cresce[0] - (antes[1] - antes[0])) * (x1 - x0) * 2 * faixa(metades[0], 2)[1]
+  const vazio = extra + volume(sem.flat()) - volume(metades.flat())
+  const esperado = OPCOES.barbela.reduce((s, v) => s + (1.6 + v) * (largo + v) * 7, 0)
+  expect(Math.abs(vazio - esperado) / esperado).toBeLessThan(0.02)
+})
+
+test('a folga escolhida para a barbela alarga o encaixe do corpo', () => {
+  const comBarbela = isca([], { barbela: { comprimento: 19, largura: 16, angulo: 45 } })
+  const v = (barbela: number) => volume(abrirStl(gerarImpressao(m, comBarbela, { ...FOLGAS, barbela })))
+  expect(v(0.1)).toBeGreaterThan(v(0.7) + 5)
+})
+
 test('40 iscas sorteadas: ou sai fechada, ou sai um motivo', () => {
   let semente = 11
   const s = (min: number, max: number) => { semente = (semente * 1103515245 + 12345) % 2 ** 31; return min + (semente / 2 ** 31) * (max - min) }

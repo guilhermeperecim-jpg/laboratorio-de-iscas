@@ -22,6 +22,7 @@ export type Acao =
   | { tipo: 'mover-corte'; indice: number; lugar: number }
   | { tipo: 'mover-peca'; indice: number; x: number; z: number }
   | { tipo: 'mudar-peca'; indice: number; massa: number }
+  | { tipo: 'trocar-peca'; indice: number; peca: Peca }
   | { tipo: 'adicionar'; peca: 'chumbo' | 'garateia' | 'argola' }
   | { tipo: 'remover'; indice: number }
   | { tipo: 'corpo'; corpo: PesoCorpo }
@@ -139,6 +140,7 @@ export function reduzir(e: Estado, a: Acao): Estado {
     }
     case 'mover-peca': return mudar(e, { pecas: trocar(isca.pecas, a.indice, (p) => encaixar(isca.forma, p, a.x, a.z)) })
     case 'mudar-peca': return mudar(e, { pecas: trocar(isca.pecas, a.indice, (p) => comMassa(p, a.massa)) })
+    case 'trocar-peca': return mudar(e, { pecas: trocar(isca.pecas, a.indice, () => a.peca) })
     case 'adicionar': return isca.pecas.length >= MAX_PECAS ? e : mudar(e, { pecas: [...isca.pecas, nova(isca, a.peca)] }, { selecionada: isca.pecas.length })
     case 'remover': return mudar(e, { pecas: isca.pecas.filter((_, i) => i !== a.indice) }, { selecionada: null })
     case 'corpo': return mudar(e, { corpo: a.corpo })

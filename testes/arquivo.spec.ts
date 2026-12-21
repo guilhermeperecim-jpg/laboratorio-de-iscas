@@ -208,6 +208,11 @@ test('a folga escolhida entra no STL e fica guardada, e a peça de teste baixa',
   await abrirPainel(page)
   await page.getByText('Ajustar para a impressora').click()
   await expect(page.getByLabel('Furo do pino')).toHaveValue('2.4')
+  await expect(page.getByLabel('Folga da barbela')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.locator('.liga label').click()
+  await abrirPainel(page)
+  await expect(page.getByLabel('Folga da barbela')).toBeVisible()
 })
 
 test('impressão bloqueada diz o motivo e marca a peça no corte', async ({ page }) => {
@@ -296,7 +301,7 @@ test('mexer na isca de um link e fechar não perde a minha', async ({ page }) =>
 
 test('abrir o próprio link não promete um desfazer que não existe', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Suspensa' }).click()
+  await page.getByRole('button', { name: 'Suspensa', exact: true }).click()
   await page.getByRole('radio', { name: 'Osso' }).check({ force: true })
   await page.goto('about:blank')
   await page.goto('/' + SUSPENSA)
